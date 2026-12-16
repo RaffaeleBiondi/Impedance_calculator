@@ -6,7 +6,6 @@ import { ToolsSlot } from './slots/ToolsSlot';
 import { AssumptionsSlot } from './slots/AssumptionsSlot';
 import { ImportDialog } from './ImportDialog';
 import { ThemeToggle } from './ThemeToggle';
-import { IconUpload } from './icons';
 import logo128 from '../assets/logo-header-128.png';
 import logo256 from '../assets/logo-header-256.png';
 import './theme.css';
@@ -22,7 +21,6 @@ function Shell() {
           <h1>LordOfTheOhms</h1>
           <p>PCB trace impedance calculator</p>
         </div>
-        <button type="button" className="ghost" onClick={() => setImporting(true)}><IconUpload />Import KiCad&hellip;</button>
         <ThemeToggle />
       </header>
       {notice && (

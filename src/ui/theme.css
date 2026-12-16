@@ -260,6 +260,10 @@ button.sv-cuwrap:hover .sv-bar { outline: 2px solid var(--accent); outline-offse
 .sv-tag { display: inline-block; font-size: 10.5px; font-weight: 600; padding: 0 6px; border-radius: 999px; background: var(--sel); color: var(--ink); margin-left: 4px; }
 .sv-tag.sel { background: var(--accent-strong); color: var(--accent-ink); }
 .sv-total { margin-top: 6px; }
+.sv-legend { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.sv-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.sv-key { display: inline-block; width: 36px; height: 10px; }
+.sv-key-glue { background: repeating-linear-gradient(45deg, var(--xs-glue) 0 4px, var(--xs-hatch) 4px 6px); }
 /* Stackup table: every column and the row actions fit at 1280 px without inner scrolling. */
 table.layers th, table.layers td { padding: 3px 3px; }
 table.layers input.name { width: 5.5em; }

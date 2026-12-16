@@ -12,6 +12,11 @@ describe('App shell', () => {
     expect(screen.getByLabelText('Assumptions and validation')).toBeInTheDocument();
     expect(screen.getByLabelText('Name of cu0')).toHaveValue('F.Cu');
   });
+
+  it('offers Import KiCad once, in the stackup files row', () => {
+    render(<App />);
+    expect(screen.getAllByRole('button', { name: /Import KiCad/ })).toHaveLength(1);
+  });
 });
 
 describe('header logo', () => {

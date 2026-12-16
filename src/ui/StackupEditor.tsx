@@ -10,7 +10,8 @@ import { LenInput } from './LenInput';
 import { NumInput } from './NumInput';
 import { MaterialPicker } from './MaterialPicker';
 import { StackVisual } from './StackVisual';
-import { IconDownload, IconPlus, IconReset, IconSave, IconShare, IconUpload } from './icons';
+import { EXAMPLES } from '../model/example';
+import { IconDownload, IconPlus, IconSave, IconShare, IconUpload } from './icons';
 
 type Saved = Record<string, Stackup>;
 const readSaved = (): Saved => {
@@ -181,7 +182,14 @@ export function StackupEditor({ onImportKicad }: { onImportKicad?: () => void } 
             {onImportKicad && <button type="button" onClick={onImportKicad}><IconUpload />Import KiCad&hellip;</button>}
             <button type="button" onClick={exportJson}><IconDownload />Export JSON</button>
             <button type="button" onClick={() => void share()}><IconShare />Share link</button>
-            <button type="button" onClick={() => { if (window.confirm('Replace the current stackup with the example?')) dispatch({ type: 'resetExample' }); }}><IconReset />Reset to example</button>
+            <select value="" aria-label="Load example"
+              onChange={(e) => {
+                const ex = EXAMPLES.find((x) => x.id === e.target.value);
+                if (ex && window.confirm(`Replace the current stackup with the example "${ex.label}"?`)) dispatch({ type: 'resetExample', id: ex.id });
+              }}>
+              <option value="">Load example&hellip;</option>
+              {EXAMPLES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+            </select>
           </div>
           {msg && <p className="hint" role="status">{msg}</p>}
         </div>

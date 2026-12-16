@@ -72,6 +72,12 @@ export function StackVisual({ stackup, unit, selected, refs, onSelect }: Props) 
         {mask('bottom')}
       </ol>
       <p className="hint sv-total">Total {lenText(total, unit)}</p>
+      <ul className="hint sv-legend" aria-label="Drawing legend">
+        <li><span className="sv-key sv-cu sv-plane" />plane</li>
+        <li><span className="sv-key sv-cu sv-signal" />signal</li>
+        <li><span className="sv-key sv-cu sv-mixed" />mixed (signal + pour)</li>
+        {L.some((l) => l.kind === 'dielectric' && l.embeds) && <li><span className="sv-key sv-key-glue" />adhesive around Cu</li>}
+      </ul>
     </div>
   );
 }

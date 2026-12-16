@@ -32,4 +32,24 @@ describe('visual stackup', () => {
     expect(rows[2].textContent).toMatch(/F\.Cu/);
     expect(screen.getByLabelText(`${state.stackup.layers[1].id} embeds copper`)).toBeChecked();
   });
+
+  it('has a legend for the copper roles; the adhesive key appears only with an embedding layer', () => {
+    mount();
+    const legend = screen.getByRole('list', { name: 'Drawing legend' });
+    expect(legend.textContent).toMatch(/plane.*signal.*mixed/);
+    expect(legend.textContent).not.toMatch(/adhesive/);
+    fireEvent.click(screen.getByRole('button', { name: 'Top coverlay' }));
+    expect(screen.getByRole('list', { name: 'Drawing legend' }).textContent).toMatch(/adhesive around Cu/);
+  });
+
+  it('loads the flex example from the Load example menu', () => {
+    const confirm = window.confirm;
+    window.confirm = () => true;
+    try {
+      mount();
+      fireEvent.change(screen.getByLabelText('Load example'), { target: { value: 'fpc-4l' } });
+      expect(state.stackup.name).toBe('PCBWay FPC 4L P11 (299 µm)');
+      expect(state.calc.layerId).toBe('L2');
+    } finally { window.confirm = confirm; }
+  });
 });
