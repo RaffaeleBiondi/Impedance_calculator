@@ -12,6 +12,12 @@
 #        then air. The box (box x b for strip, box x 2/3 box for micro) is the same for both solves: each plane is a
 #        Dirichlet band whose surface sits D inside the box wall and moves onto the wall when receded. Solved on the
 #        half domain (symmetry wall at the strip centre), so box is the full width.
+#   lay  <n> se|odd W S T fill base g|o cover g|o [box air]  layered section, thick rectangular strip (Dirichlet block
+#        W x T on the base slabs, the trace layer filled with er fill), half domain. base / cover: slabs from the trace
+#        outward as t:er,t:er (mm); g = reference plane after the last slab, o = open (air of depth air, then the
+#        grounded box). se: symmetry wall at the strip centre (free), C doubled; odd: pair of gap S, the symmetry wall is
+#        the odd-mode electric wall (grounded), one trace solved, prints Zdiff = 2 Zodd. box = full width (default 3).
+#        Every interface, W/2 and S/2 must sit on a grid line.
 # Prints Z (ohm) and eeff for the grid; extrapolate in d yourself (see docs/validation.md).
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -67,4 +73,27 @@ if which == 'rec':
     E0 = 8.8541878128e-12; c0 = 299792458.0
     L = lambda C: 1 / (c0 ** 2 * E0 * C)
     print('rec %s W%g T%g H%g D%g box%g d=%g Ca0/eps0=%.9g Ca1/eps0=%.9g dL=%.7e H/m' % (kind, W, T, H, D, Wd, d, C0, C1, L(C1) - L(C0)))
+    sys.stdout.flush()
+if which == 'lay':
+    mode = sys.argv[3]; W, S, T, fill = [float(v) for v in sys.argv[4:8]]; d = 0.01 / n * 2
+    assert mode in ('se', 'odd'), mode
+    slabs = lambda a: [tuple(float(x) for x in s.split(':')) for s in a.split(',') if s]
+    base, bref, cover, cref = slabs(sys.argv[8]), sys.argv[9], slabs(sys.argv[10]), sys.argv[11]
+    Wd = float(sys.argv[12]) if len(sys.argv) > 12 else 3.0; air = float(sys.argv[13]) if len(sys.argv) > 13 else 0.0
+    bands = [] if bref == 'g' else [(air, 1.0)]  # bottom (y = 0) to top
+    bands += base[::-1]; yb = sum(t for t, _ in bands); bands.append((T, fill)); bands += cover
+    if cref != 'g': bands.append((air, 1.0))
+    Ht = sum(t for t, _ in bands); ys = np.cumsum([0.0] + [t for t, _ in bands])
+    xa = S / 2 if mode == 'odd' else 0.0; xb = xa + (W if mode == 'odd' else W / 2)
+    for v in list(ys) + [xa, xb, Wd / 2]: assert abs(v / d - round(v / d)) < 1e-6, ('off grid', v, d)
+    nx = int(round(Wd / 2 / d)) + 1; ny = int(round(Ht / d)) + 1; tol = 1e-9
+    def epsfn(X, Y):
+        E = np.ones_like(X)
+        for (t, er), y0 in zip(bands, ys[:-1]): E = np.where((Y > y0) & (Y < y0 + t), er, E)
+        return E
+    def c(X, Y): yield (X >= xa - tol) & (X <= xb + tol) & (Y >= yb - tol) & (Y <= yb + T + tol), 1.0
+    free = mode == 'se'; k = 2 if mode == 'se' else 1
+    C = k * solve(nx, ny, d, epsfn, c, free_left=free); Ca = k * solve(nx, ny, d, lambda X, Y: np.ones_like(X), c, free_left=free)
+    z = ETA / np.sqrt(C * Ca) * (1 if mode == 'se' else 2)
+    print('lay %s W%g S%g T%g box%g air%g nodes %d d=%g Z=%.5f ee=%.5f' % (mode, W, S, T, Wd, air, nx * ny, d, z, C / Ca))
     sys.stdout.flush()
