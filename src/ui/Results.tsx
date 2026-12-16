@@ -67,7 +67,7 @@ export function Results({ result, line, calc, unit, names, freqGHz, diagram = tr
       if (calc.L1 != null) {
         const m = calc.L1 / 1000;
         items.push(['Loss over L1', `${fmt(total * m, 3)} dB`],
-          ['R over L1', `${fmt(cond.rOhmPerM * m, 3)} Ω · Rdc ${fmt(cond.rdcOhmPerM * m, 3)} Ω`]);
+          [`R over L1${per}`, `${fmt(cond.rOhmPerM * m, 3)} Ω · Rdc ${fmt(cond.rdcOhmPerM * m, 3)} Ω`]);
       }
       if (cond.method === 'dc') condNotes.push('Skin depth ≥ T/2: conductor loss from DC resistance only');
       condNotes.push(...cond.notes);

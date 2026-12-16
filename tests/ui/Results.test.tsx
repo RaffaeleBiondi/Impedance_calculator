@@ -143,6 +143,13 @@ describe('Results', () => {
       expect(tile('Rdc per trace')).toBe('4.20 Ω/m');
     });
 
+    it('says per trace for R over L1 of a pair', () => {
+      show(diffC, calc({ type: 'diff', freqGHz: 1, L1: 100 }));
+      expect(tile('R over L1 per trace')).toBe('0.993 Ω · Rdc 0.420 Ω');
+      expect(screen.queryByText('R over L1')).toBeNull();
+      expect(screen.getByText('Loss over L1')).toBeInTheDocument();
+    });
+
     it("marks method 'dc' and lists the notes once", () => {
       const dc = withCond(seRes, { ...cond, racOhmPerM: NaN, rOhmPerM: 4.2, method: 'dc', notes: ['dup', 'dup'] });
       const { container } = show(dc, calc({ freqGHz: 1 }));
