@@ -35,7 +35,11 @@ Zero-thickness reference geometries (V3–V6, V9–V12): stripline, microstrip a
 | V13 | Trapezoid: limits, slices, observed mesh order (3 cases) | limits and convergence | W_top = W equals the rectangle; Z between rect(W) and rect(W_top); 8 vs 16 slices −0.024 % … +0.020 %; observed order 1.34–1.38 (TRAP_ORDER 1.35) | ≤ 1e-9; between; ≤ 0.1 %; order recorded | pass |
 | V14 | Dielectric loss at 5 GHz, tanδ 0.02: homogeneous stripline; microstrip (T 0.035, H 0.12, εr 4, W 0.22, no mask) | exact α = π f √εr tanδ / c; identity tanδeff = (εr/εeff)·∂εeff/∂εr·tanδ | stripline +0.001 %; microstrip identity +0.001 % | ≤ 0.1 % / ≤ 0.5 % | pass |
 | V15 | Solder mask (microstrip T 0.035, H 0.12, εr 3.9, W 0.22, q 2): t 0–20 µm, εr 3–4 | none exists: sensitivity only | t = 0 reproduces no mask exactly; Z decreases monotonically in t and εr (down to −4.78 % at 20 µm, εr 4) | recorded; not validated against a reference | not validated |
-| V16 | Model and IO: stackup validation, reference defaults, orientation, slabs, etch, units, JSON, URL hash, KiCad import, CSV | — (unit tests, tests/model and tests/io) | 113 / 113 tests pass (9 files) | unit tests | pass |
+| V17a | Coverlay limit: film and adhesive with εr 1 vs bare microstrip, no mask (T 0.018, H 0.1, εr 4.4, q 2) | limit (εr 1 cover equals no cover) | +0.0013 % … +0.0025 % | ≤ 0.1 % | pass |
+| V17b | Microstrip under a two-layer coverlay (adhesive + film, then air), T 0, q 2 (2 cases) | independent FD (no closed form covers two cover layers) | Z0 +0.00 % … +0.03 %; εeff −0.07 % … −0.03 % | ≤ 0.5 % (FD uncertainty ±0.2 %) | pass |
+| V18a | Stripline conductor loss at 1 GHz: homogeneous εr 4, b 0.4, T 0.035, W 0.1 / 0.2 / 0.4, smooth copper, q 2 | Pozar, Microwave Engineering, stripline α_c from Wheeler's incremental inductance rule (formula not confirmed against the book; no accuracy stated) | total loss −0.71 % … +5.36 %; skin-effect term alone −0.94 % … +4.80 % | pass within ±5 %; otherwise deviation recorded (band ≤ 10 %) with the solver's ΔL backed by the FD of V18b | **deviation recorded** |
+| V18b | Conductor loss, recession path: ΔL of a thick-strip stripline and a bare microstrip, walls receded by 0.005 mm, q 2 (2 cases) | independent FD (thick rectangular strip; same box for both solves) | ΔL −0.02 % … +0.06 % | ≤ 1 % on ΔL (FD uncertainty ±0.2 %) | pass |
+| V16 | Model and IO: stackup validation, reference defaults, orientation, slabs, etch, units, JSON, URL hash, KiCad import, CSV | — (unit tests, tests/model and tests/io) | 123 / 123 tests pass (9 files) | unit tests | pass |
 
 ## Details
 
@@ -163,7 +167,7 @@ Reference: self. Acceptance: ≤ 0.3 %; masked case ~0.01 %. Status: pass.
 | outer diff 0.15/0.2 | 104.858 | 104.855 | +0.003 % | −0.045 % |
 | outer diff 0.3/0.18 | 73.502 | 73.495 | +0.009 % | −0.046 % |
 | embedded microstrip (In2, ref In1) | 65.113 | 65.109 | +0.007 % | — |
-| embedded, open base (In2, ref In3) | 57.267 | 57.263 | +0.007 % | — |
+| embedded, open base (In2, ref In3) | 57.777 | 57.770 | +0.012 % | — |
 | skip-layer stripline (In5, In3/In6) | 58.645 | 58.639 | +0.010 % | — |
 | CPW no ground (F.Cu) | 71.152 | 71.145 | +0.009 % | — |
 | CPWG stripline (In5) | 48.285 | 48.279 | +0.012 % | — |
@@ -322,13 +326,69 @@ Reference: none exists: sensitivity only. Acceptance: recorded; not validated ag
 
 Masked cases are converged per V7 (masked outer SE ~0.01 %) and V1c.
 
+### V17a: Coverlay limit: film and adhesive with εr 1 vs bare microstrip, no mask (T 0.018, H 0.1, εr 4.4, q 2)
+
+Reference: limit (εr 1 cover equals no cover). Acceptance: ≤ 0.1 %. Status: pass.
+
+| W | Bare microstrip (Ω) | Coverlay εr 1 (Ω) | Difference |
+|---|---|---|---|
+| 0.10 | 66.1181 | 66.1189 | +0.0013 % |
+| 0.20 | 46.4930 | 46.4938 | +0.0019 % |
+| 0.40 | 29.7177 | 29.7184 | +0.0025 % |
+
+The covered line goes through the inner-layer path of the model (cover slabs, fill around the trace, open side); the bare line through the outer path (air beside the trace).
+
+### V17b: Microstrip under a two-layer coverlay (adhesive + film, then air), T 0, q 2 (2 cases)
+
+Reference: independent FD (no closed form covers two cover layers). Acceptance: ≤ 0.5 % (FD uncertainty ±0.2 %). Status: pass.
+
+| W / H / εr | Adhesive | Film | Solver Z0 (Ω) | FD Z0 (Ω) | Error | Solver εeff | FD εeff | Error |
+|---|---|---|---|---|---|---|---|---|
+| 0.2 / 0.1 / 4.4 | 0.02 mm εr 2.5 | 0.03 mm εr 6 | 45.883 | 45.871 | +0.03 % | 3.7603 | 3.7613 | −0.03 % |
+| 0.1 / 0.05 / 3.3 | 0.01 mm εr 3.5 | 0.015 mm εr 3.3 | 51.833 | 51.832 | +0.00 % | 2.9466 | 2.9486 | −0.07 % |
+
+FD 0.2/0.1: box 3×2, d 0.01 / 0.005 / 0.0025: 44.872 / 45.334 / 45.566, εeff 3.7562 / 3.7546 / 3.7540; box 6×4 at d 0.005: 45.404, εeff 3.7622; fit three grids, observed order 0.99 (εeff: order 1 on the two finer grids); box correction +0.15 % Z0, +0.20 % εeff.
+
+FD 0.1/0.05: box 3×2, d 0.005 / 0.0025: 50.795 / 51.303, εeff 2.9464 / 2.9468; box 6×4 at d 0.005: 50.816, εeff 2.9478; fit two grids, order 1 assumed (d 0.005 / 0.0025; at d 0.01 the film top falls off the grid); box correction +0.04 % Z0, +0.05 % εeff.
+
+### V18a: Stripline conductor loss at 1 GHz: homogeneous εr 4, b 0.4, T 0.035, W 0.1 / 0.2 / 0.4, smooth copper, q 2
+
+Reference: Pozar, Microwave Engineering, stripline α_c from Wheeler's incremental inductance rule (formula not confirmed against the book; no accuracy stated). Acceptance: pass within ±5 %; otherwise deviation recorded (band ≤ 10 %) with the solver's ΔL backed by the FD of V18b. Status: **deviation recorded**.
+
+| W | Solver Z0 (Ω) | √εr·Z0 | Branch | Pozar A (dB/m) | Pozar B (dB/m) | Solver total (dB/m) | Total vs Pozar | Solver R_ac only (dB/m) | R_ac only vs Pozar | R_dc / R_ac (Ω/m) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 0.10 | 56.789 | 113.6 | A | 3.4726 | 3.7969 | 3.6589 | +5.36 % | 3.6395 | +4.80 % | 4.926 / 47.590 |
+| 0.20 | 42.368 | 84.7 | A | 3.1131 | 3.3994 | 3.1297 | +0.53 % | 3.1195 | +0.21 % | 2.463 / 30.432 |
+| 0.40 | 28.350 | 56.7 | A | 2.7820 | 3.4012 | 2.7623 | −0.71 % | 2.7558 | −0.94 % | 1.231 / 17.989 |
+
+Formula (Np/m, lengths in m, Rs = √(π f μ0 ρ), ρ = 1.7241e-8 Ω·m): α_c = 2.7e-3·Rs·εr·Z0/(30π(b−t))·A for √εr·Z0 < 120, A = 1 + 2W/(b−t) + (1/π)·((b+t)/(b−t))·ln((2b−t)/t); α_c = 0.16·Rs/(Z0·b)·B for √εr·Z0 > 120, B = 1 + b/(0.5W + 0.7t)·(0.5 + 0.414·t/W + (1/(2π))·ln(4πW/t)). Z0 is the solver's (thick strip). The formula was written from memory by the plan's author and could not be confirmed against the book: web-search snippets of course notes that reproduce it match the 2.7e-3 and 0.16 coefficients and the 120 Ω switch, but the documents themselves were not reachable (HTTP 404). The agreement at W 0.2 and 0.4 is consistency, not confirmation.
+
+The formula covers the skin effect only; the solver's total uses R = √(Rdc² + Rac²), so both are shown (the total is the headline, as the app reports it). At W 0.1 the line sits at √εr·Z0 = 113.6, just below the 120 switch, where the two branches disagree by +9.3 %; the solver (3.6589 dB/m) falls between branch A (3.4726) and branch B (3.7969), −3.64 % from B. V18b backs the solver's ΔL against an independent FD within 1 %; it does not validate Wheeler's rule itself.
+
+### V18b: Conductor loss, recession path: ΔL of a thick-strip stripline and a bare microstrip, walls receded by 0.005 mm, q 2 (2 cases)
+
+Reference: independent FD (thick rectangular strip; same box for both solves). Acceptance: ≤ 1 % on ΔL (FD uncertainty ±0.2 %). Status: pass.
+
+| Geometry | W / T / H (mm) | Recession (mm) | Solver ΔL (nH/m) | FD ΔL (nH/m) | Error |
+|---|---|---|---|---|---|
+| stripline | 0.1 / 0.03 / 0.2 | 0.005 | 43.729 | 43.736 | −0.02 % |
+| microstrip | 0.2 / 0.03 / 0.1 | 0.005 | 28.957 | 28.939 | +0.06 % |
+
+This checks the solver's computation of ΔL (the receded geometry from recede(), its air capacitance on the base grid mapped key to key, Richardson from q and 2q) against an independent solve of the same receded geometry. It does not check Wheeler's rule itself (smooth copper, skin depth small against T and the corner radii); V18a compares the result with a closed form. The recession here is 0.005 mm, larger than δ/2 at 1 GHz (1.04 µm), so that the FD grids (d 0.005 / 0.0025 / 0.00125 mm) resolve it. H is the plane spacing (stripline, trace centred) or the substrate (microstrip).
+
+FD stripline: C_air/ε0 base / receded at d 0.005 / 0.0025 / 0.00125: 4.92324331 / 4.905235 / 4.89807556 and 4.21110117 / 4.19316078 / 4.18600207 (ΔL 43.165 / 43.504 / 43.643 nH/m); fit three grids, observed order 1.33 / 1.32 on each C_air; ΔL from the extrapolated C_air (extrapolating ΔL itself, order 1.30, gives 43.737); box correction none (closed planes; side walls 1.5 mm away: a 1.5 mm box gives the same ΔL to 8 digits at d 0.005).
+
+FD microstrip: box 3×2, C_air/ε0 base / receded at d 0.005 / 0.0025 / 0.00125: 4.66547436 / 4.65668045 / 4.65317877 and 4.21820516 / 4.2091324 / 4.20550755 (ΔL 28.560 / 28.693 / 28.748 nH/m, extrapolated 28.784); ΔL at d 0.005 in box 6×4 / 12×8: 28.674 / 28.703, at d 0.0025 in box 6×4: 28.808; fit three grids, observed order 1.33 / 1.32 on each C_air; ΔL from the extrapolated C_air; box correction +0.54 % on ΔL (box 3×2 → 6×4 → 12×8: +0.40 % then +0.10 %, geometric tail to an unbounded box; +0.40 % at d 0.0025 too).
+
+The solver's own far boundary on the microstrip: at dom 2 its ΔL is 0.07 % lower than at dom 1 (q 2), inside the FD uncertainty.
+
 ### V16: Model and IO: stackup validation, reference defaults, orientation, slabs, etch, units, JSON, URL hash, KiCad import, CSV
 
 Reference: — (unit tests, tests/model and tests/io). Acceptance: unit tests. Status: pass.
 
 ## Second reference: independent finite-difference solve
 
-A uniform-grid 5-point finite-difference Laplace solve (scipy sparse direct solve; zero-thickness strips as Dirichlet nodes; cell-centred εr; capacitance from the field energy; grounded rectangular box), written independently of this solver as an independent finite-difference solve. The scripts are in `scripts/fd-reference/` (optional: Python with numpy and scipy; not part of the build). Its values are pinned in `tests/helpers/validation.ts`.
+A uniform-grid 5-point finite-difference Laplace solve (scipy sparse direct solve; zero-thickness strips as Dirichlet nodes, or for V18b a thick rectangular strip as a Dirichlet block; cell-centred εr; capacitance from the field energy; grounded rectangular box), written independently of this solver as an independent finite-difference solve. The scripts are in `scripts/fd-reference/` (optional: Python with numpy and scipy; not part of the build). Its values are pinned in `tests/helpers/validation.ts`.
 
 - **Extrapolation to d → 0.** Where three grids (d = 0.01 / 0.005 / 0.0025 mm) all resolve the geometry, the observed order (0.97–1.0) is used. Several deviation cases use only two grids with order 1 assumed: the coarsest grid puts some strip, slot or cover edges off the grid, and a grid finer than 0.0025 mm (0.005 mm for two covers) was not run. The "Extrapolation" column says which.
 - **Box-size correction.** The grounded box truncates the open geometries: CPW without backside metal (box 3 → 6 → 12 mm: +0.35 % then +0.09 % on Z0), embedded microstrip (box 3×2 → 6×4 mm: +0.15–0.16 % on Z0, +0.20 % on εeff, measured at covers 0.025 and 0.1 mm and applied to all four) and slightly CPWG (+0.10–0.14 % from box 3 to 6). The corrections applied to an unbounded domain are in the "Box correction" column.
@@ -347,3 +407,10 @@ A uniform-grid 5-point finite-difference Laplace solve (scipy sparse direct solv
 | CPW, no backside metal | W 0.15, G 0.15, h 0.1, εr 4.4 | 100.21 | 2.158 | two grids, order 1 assumed (d 0.005 / 0.0025; at d 0.01 the strip and slot edges fall off the grid) | +0.53 % Z0, +0.35 % εeff | box 3, d 0.005 / 0.0025: 98.297 / 98.987, εeff 2.1520 / 2.1510; box 6 at d 0.005: 98.709, εeff 2.1576 |
 | CPWG | W 0.2, G 0.1, h 0.2, εr 4.4 | 61.43 | 2.913 | three grids, observed order 1.00 | +0.17 % Z0, +0.16 % εeff | box 3: 59.625 / 60.476 / 60.902, εeff 2.9063 / 2.9076 / 2.9082; box 6 at d 0.01: 59.706, εeff 2.9102 |
 | CPWG | W 0.15, G 0.15, h 0.1, εr 4.4 | 56.34 | 3.1745 | two grids, order 1 assumed (d 0.005 / 0.0025; at d 0.01 the strip and slot edges fall off the grid) | +0.13 % Z0, +0.14 % εeff | box 3, d 0.005 / 0.0025: 55.478 / 55.872, εeff 3.1727 / 3.1713; box 6 at d 0.005: 55.532, εeff 3.1762 |
+
+Conductor loss (V18b): change of the external inductance ΔL = 1/(c²·C_air') − 1/(c²·C_air) when every metal wall of a thick rectangular strip and its planes recedes by D, air only, half domain with a symmetry wall at the strip centre, grids d = 0.005 / 0.0025 / 0.00125 mm (H is the plane spacing for the stripline, the substrate for the microstrip).
+
+| Geometry | Parameters (mm) | FD ΔL (nH/m) | Extrapolation | Box correction | Raw grid values |
+|---|---|---|---|---|---|
+| stripline | W 0.1, T 0.03, H 0.2, D 0.005 | 43.736 | three grids, observed order 1.33 / 1.32 on each C_air; ΔL from the extrapolated C_air (extrapolating ΔL itself, order 1.30, gives 43.737) | none (closed planes; side walls 1.5 mm away: a 1.5 mm box gives the same ΔL to 8 digits at d 0.005) | C_air/ε0 base / receded at d 0.005 / 0.0025 / 0.00125: 4.92324331 / 4.905235 / 4.89807556 and 4.21110117 / 4.19316078 / 4.18600207 (ΔL 43.165 / 43.504 / 43.643 nH/m) |
+| microstrip | W 0.2, T 0.03, H 0.1, D 0.005 | 28.939 | three grids, observed order 1.33 / 1.32 on each C_air; ΔL from the extrapolated C_air | +0.54 % on ΔL (box 3×2 → 6×4 → 12×8: +0.40 % then +0.10 %, geometric tail to an unbounded box; +0.40 % at d 0.0025 too) | box 3×2, C_air/ε0 base / receded at d 0.005 / 0.0025 / 0.00125: 4.66547436 / 4.65668045 / 4.65317877 and 4.21820516 / 4.2091324 / 4.20550755 (ΔL 28.560 / 28.693 / 28.748 nH/m, extrapolated 28.784); ΔL at d 0.005 in box 6×4 / 12×8: 28.674 / 28.703, at d 0.0025 in box 6×4: 28.808 |

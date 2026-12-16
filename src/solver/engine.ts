@@ -1,16 +1,18 @@
 import { buildCrossSection, type CrossSection, type Selection } from '../model/crossSection';
 import { etchReduction, validateStackup, type Stackup } from '../model/stackup';
 import { GeometryError, makeGrid } from './grid';
+import { conductorLoss, type ConductorLoss } from './conductor';
 import { alphaDbPerM } from './derived';
 import { richDiff, richSE } from './line';
 import { buildProblem, isTrapezoid, type LineGeom } from './problem';
 import type { BuildFn, DiffResult, SEResult } from './types';
 
 export interface LineSpec { type: 'se' | 'diff'; W: number; S?: number; G?: number | null; etch: boolean }
-export interface AnalyzeRequest { stackup: Stackup; sel: Selection; line: LineSpec; q: number; freqGHz?: number }
+/** `conductor: true` with freqGHz > 0 adds the conductor loss (`cond`); `lossDbPerM` stays the dielectric loss. */
+export interface AnalyzeRequest { stackup: Stackup; sel: Selection; line: LineSpec; q: number; freqGHz?: number; conductor?: boolean }
 export type AnalyzeResult =
-  | { ok: true; kind: 'se'; r: SEResult; xs: CrossSection; wtop?: number; lossDbPerM?: number }
-  | { ok: true; kind: 'diff'; r: DiffResult; oddOnly: boolean; xs: CrossSection; wtop?: number; lossDbPerM?: number }
+  | { ok: true; kind: 'se'; r: SEResult; xs: CrossSection; wtop?: number; lossDbPerM?: number; cond?: ConductorLoss }
+  | { ok: true; kind: 'diff'; r: DiffResult; oddOnly: boolean; xs: CrossSection; wtop?: number; lossDbPerM?: number; cond?: ConductorLoss }
   | { ok: false; error: string };
 
 export const NO_REFERENCE_SE = 'No reference: single-ended needs a plane or coplanar GND';
@@ -72,16 +74,26 @@ export function analyze(req: AnalyzeRequest): AnalyzeResult {
     // Refuse oversize meshes before any solve: the finer (2q) grid of the Richardson pair is the largest.
     for (const mode of L.type === 'se' ? (['se'] as const) : (['odd', 'even'] as const)) makeGrid(build(mode, 2 * (req.q || 1)));
     const f = req.freqGHz;
+    // Conductor loss on request only (synthesis does not pay for it); a failure there omits `cond`, never the result.
+    const condOf = (mode: 'se' | 'odd', z: number): { cond: ConductorLoss } | Record<string, never> => {
+      if (req.conductor !== true || !(f != null && f > 0)) return {};
+      try {
+        const cond = conductorLoss(xs, geom, mode, z, f, req.q, order, makeBuild);
+        return Number.isFinite(cond.lossDbPerM) && Number.isFinite(cond.rOhmPerM) ? { cond } : {};
+      } catch {
+        return {};
+      }
+    };
     if (L.type === 'se') {
       const r = richSE(build, req.q, order);
       const lossDbPerM = f != null && f > 0 ? alphaDbPerM(f, r.eeff, r.tandEff ?? 0) : undefined;
-      return { ok: true, kind: 'se', r, xs, wtop, ...(lossDbPerM !== undefined ? { lossDbPerM } : {}) };
+      return { ok: true, kind: 'se', r, xs, wtop, ...(lossDbPerM !== undefined ? { lossDbPerM } : {}), ...condOf('se', r.Z0) };
     }
     const r = richDiff(build, req.q, order);
     // Far boundaries only: the even mode of a no-reference pair is meaningless, so hide it.
     if (oddOnly) { r.Zeven = NaN; r.Zcm = NaN; r.eeven = NaN; r.kb = NaN; }
     const lossDbPerM = f != null && f > 0 ? alphaDbPerM(f, r.eodd, r.tandEffOdd ?? 0) : undefined;
-    return { ok: true, kind: 'diff', r, oddOnly, xs, wtop, ...(lossDbPerM !== undefined ? { lossDbPerM } : {}) };
+    return { ok: true, kind: 'diff', r, oddOnly, xs, wtop, ...(lossDbPerM !== undefined ? { lossDbPerM } : {}), ...condOf('odd', r.Zodd) };
   } catch (e) {
     if (e instanceof GeometryError) return { ok: false, error: e.message };
     throw e;

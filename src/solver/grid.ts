@@ -1,6 +1,7 @@
 import type { Grid, Problem } from './types';
 
-function uniqSorted(a: number[]): number[] {
+/** Sorted copy without near-duplicates (1e-9 mm): the key list `buildAxis` puts on the axis. */
+export function uniqSorted(a: number[]): number[] {
   a = a.slice().sort((p, q) => p - q);
   const out: number[] = [];
   for (const v of a) if (!out.length || v - out[out.length - 1] > 1e-9) out.push(v);

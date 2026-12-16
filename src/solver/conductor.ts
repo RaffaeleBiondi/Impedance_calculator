@@ -1,15 +1,15 @@
 import type { CrossSection, Slab } from '../model/crossSection';
-import { makeGrid } from './grid';
+import { makeGrid, uniqSorted } from './grid';
 import { solveCap } from './fv';
 import type { LineGeom } from './problem';
-import type { BuildFn, Mode } from './types';
+import type { BuildFn, Grid, Mode, Problem } from './types';
 
 /** Annealed copper, IACS 100 % at 20 °C: 1/58 Ω·mm²/m. */
 export const RHO_CU = 1.7241e-8; // Ω·m
 const MU0 = 1.25663706212e-6; // H/m
 const C0 = 299792458; // m/s
 const EPS0 = 8.8541878128e-12; // F/m
-export const NP_DB = 8.685889638; // dB per neper
+export const NP_DB = 8.685889638; // dB per neper (20 / ln 10)
 
 export interface ConductorLoss {
   /** DC resistance of one trace (per trace of a pair), Ω/m. Return planes are not included. */
@@ -26,6 +26,7 @@ export interface ConductorLoss {
   notes: string[];
 }
 
+/** Skin depth δ = √(ρ / (π f μ0)), m. */
 export function skinDepthM(fGHz: number, rho = RHO_CU): number {
   return Math.sqrt(rho / (Math.PI * fGHz * 1e9 * MU0));
 }
@@ -35,6 +36,7 @@ export function rdcPerM(W: number, Wtop: number, T: number, rho = RHO_CU): numbe
   return rho / (T * (W + Wtop) / 2 * 1e-6);
 }
 
+/** Grow slab k by d; an empty list (trace face directly on nothing) gets a slab of thickness d. */
 const grow = (a: Slab[], k: number, d: number): Slab[] => {
   if (a.length === 0) return [{ t: d, er: 1, tand: 0, label: 'recession' }];
   return a.map((s, i) => (i === k ? { ...s, t: s.t + d } : s));
@@ -43,9 +45,12 @@ const grow = (a: Slab[], k: number, d: number): Slab[] => {
 /**
  * Wheeler's incremental-inductance geometry: every metal wall receded by d (mm) into its conductor.
  * The trace loses d on each face (W, W_top and T shrink by 2d; base and top faces move away from their
- * neighbours), coplanar GND edges and the pair's inner edges move back by d (G and S grow by 2d), and each
- * reference plane moves away by d (the slab next to it grows). Only the air capacitance of this geometry is used,
- * so the permittivities are irrelevant.
+ * neighbours), coplanar GND edges and the pair's inner edges move back by d (G and S grow by 2d; the GND copper
+ * shares the trace layer, so its faces recede with T), and each reference plane moves away by d (the slab next to
+ * it grows). A bare outer trace has air above it: only its top face moves. Open sides (no plane) have no metal
+ * to recede. Trapezoid sidewalls move horizontally by d, not along their normal (an O(d·(1/cos θ − 1)) error,
+ * negligible for etch angles). Only the air capacitance of this geometry is used, so permittivities are irrelevant.
+ * Returns null when the trace (W, W_top or T) is not wider than 2d.
  */
 export function recede(xs: CrossSection, line: LineGeom, d: number): { xs: CrossSection; line: LineGeom } | null {
   const T = xs.T - 2 * d, W = line.W - 2 * d;
@@ -56,7 +61,7 @@ export function recede(xs: CrossSection, line: LineGeom, d: number): { xs: Cross
   let cover = xs.cover;
   if (!xs.outer) {
     cover = grow(cover, 0, d); // trace top recedes
-    if (xs.coverRef) cover = grow(cover, cover.length - 1, d);
+    if (xs.coverRef) cover = grow(cover, cover.length - 1, d); // cover plane recedes
   }
   return {
     xs: { ...xs, T, base, cover },
@@ -68,45 +73,91 @@ export function recede(xs: CrossSection, line: LineGeom, d: number): { xs: Cross
   };
 }
 
-/** Air capacitance of the full line (SE) or of one trace (odd mode), F/m, Richardson-extrapolated from q and 2q. */
-function airCap(build: BuildFn, mode: Mode, q: number, order: number): number {
-  const k = mode === 'se' ? 2 : 1;
-  const at = (qq: number): number => {
-    const p = build(mode, qq);
-    return k * solveCap(p, makeGrid(p), false).c * EPS0;
+/** Map the nodes of one axis key by key (piecewise linear between corresponding keys); null if the keys differ in count or the result is not increasing. */
+function mapAxis(nodes: Float64Array, k0: number[], k1: number[]): Float64Array | null {
+  if (k0.length !== k1.length || k0.length < 2) return null;
+  const out = new Float64Array(nodes.length);
+  let k = 0;
+  for (let i = 0; i < nodes.length; i++) {
+    const x = nodes[i];
+    while (k < k0.length - 2 && x >= k0[k + 1] - 1e-12) k++;
+    out[i] = Math.abs(x - k0[k + 1]) <= 1e-12 ? k1[k + 1] : Math.abs(x - k0[k]) <= 1e-12 ? k1[k] : k1[k] + (x - k0[k]) * (k1[k + 1] - k1[k]) / (k0[k + 1] - k0[k]);
+    if (i > 0 && !(out[i] > out[i - 1])) return null;
+  }
+  return out;
+}
+
+/**
+ * Grid for the receded problem p1: the base problem's grid g0 deformed key to key, so both solves share the node
+ * count and topology and the discretisation error cancels in the difference (a freshly graded grid jumps by whole
+ * cells as hmin, D and the keys move, which made rich(1,2) of ΔL 2–5 % off on microstrip at 10–40 GHz).
+ * Null (use a fresh grid) when the key lists do not correspond.
+ */
+function mappedGrid(p0: Problem, g0: Grid, p1: Problem): Grid | null {
+  const xs = mapAxis(g0.xs, uniqSorted([0, p0.xmax, ...p0.keysX]), uniqSorted([0, p1.xmax, ...p1.keysX]));
+  const ys = mapAxis(g0.ys, uniqSorted([0, p0.ymax, ...p0.keysY]), uniqSorted([0, p1.ymax, ...p1.keysY]));
+  return xs && ys ? { xs, ys } : null;
+}
+
+/**
+ * Change of the external inductance when every metal wall recedes by d (mm): ΔL = 1/(c²·C_air') − 1/(c²·C_air),
+ * H/m, for the full line (SE) or one trace (odd mode). The air capacitances are Richardson-extrapolated from meshes
+ * q and 2q; the receded geometry is solved on the base grid mapped key to key. Null when the geometry cannot recede.
+ */
+export function recessionDeltaL(
+  xs: CrossSection, line: LineGeom, mode: Mode, d: number, q: number, order: number,
+  makeBuild: (xs: CrossSection, line: LineGeom) => BuildFn,
+): { dL: number; L: number; mapped: boolean } | null {
+  const rec = recede(xs, line, d);
+  if (!rec) return null;
+  const b0 = makeBuild(xs, line), b1 = makeBuild(rec.xs, rec.line);
+  const k = mode === 'se' ? 2 : 1; // half domain holds half the SE trace, or one full trace of the pair
+  let mapped = true;
+  const at = (qq: number): [number, number] => {
+    const p0 = b0(mode, qq), g0 = makeGrid(p0), p1 = b1(mode, qq);
+    let g1 = mappedGrid(p0, g0, p1);
+    if (!g1) { mapped = false; g1 = makeGrid(p1); }
+    return [k * solveCap(p0, g0, false).c * EPS0, k * solveCap(p1, g1, false).c * EPS0];
   };
-  const a = at(q), b = at(2 * q);
-  return b + (b - a) / (Math.pow(2, order) - 1);
+  q = q || 1;
+  const a = at(q), b = at(2 * q), f = 1 / (Math.pow(2, order) - 1);
+  const c0 = b[0] + (b[0] - a[0]) * f, c1 = b[1] + (b[1] - a[1]) * f;
+  const L0 = 1 / (C0 * C0 * c0);
+  return { dL: 1 / (C0 * C0 * c1) - L0, L: L0, mapped };
 }
 
 /**
  * Conductor loss of a line: DC resistance of the trace and skin-effect resistance from Wheeler's incremental
  * inductance rule, R = ω·ΔL with ΔL the change of the external inductance L = 1/(c²·C_air) when every metal wall
  * recedes by δ/2. Smooth copper (no roughness), uniform resistivity, return planes included in the skin-effect
- * term only. A pair is solved in the odd mode (the differential loss).
+ * term only. A pair is solved in the odd mode (the differential loss), per trace. Throws when the skin-effect
+ * computation gives a non-finite or non-positive ΔL.
  */
 export function conductorLoss(
   xs: CrossSection, line: LineGeom, mode: 'se' | 'odd', z: number, fGHz: number, q: number, order: number,
   makeBuild: (xs: CrossSection, line: LineGeom) => BuildFn,
 ): ConductorLoss {
-  const notes: string[] = ['Smooth copper (no surface roughness), resistivity 1.724e-8 Ω·m (annealed copper at 20 °C).'];
+  const notes: string[] = ['Smooth copper (no surface roughness), resistivity 1.7241e-8 Ω·m (annealed copper at 20 °C).'];
   const delta = skinDepthM(fGHz);
   const dmm = (delta * 1e3) / 2; // recession δ/2 in mm
   const Wtop = line.Wtop ?? line.W;
   const rdc = rdcPerM(line.W, Wtop, xs.T);
-  const rec = delta * 1e3 < xs.T / 2 ? recede(xs, line, dmm) : null;
+  const thick = delta * 1e3 < xs.T / 2;
+  const rec = thick ? recessionDeltaL(xs, line, mode, dmm, q, order, makeBuild) : null;
   let rac = NaN, r = rdc, method: ConductorLoss['method'] = 'dc';
   if (rec) {
-    const ca0 = airCap(makeBuild(xs, line), mode, q, order);
-    const ca1 = airCap(makeBuild(rec.xs, rec.line), mode, q, order);
-    const dL = 1 / (C0 * C0 * ca1) - 1 / (C0 * C0 * ca0);
-    rac = 2 * Math.PI * fGHz * 1e9 * dL;
+    if (!(Number.isFinite(rec.dL) && rec.dL > 0)) throw new Error(`Conductor loss: non-physical ΔL ${rec.dL}`);
+    rac = 2 * Math.PI * fGHz * 1e9 * rec.dL;
     r = Math.sqrt(rdc * rdc + rac * rac);
     method = 'wheeler';
-    notes.push('Skin effect from Wheeler\'s incremental inductance (walls receded by δ/2); R = √(Rdc² + Rac²).');
+    notes.push('Skin effect from Wheeler\'s incremental inductance (every metal wall receded by δ/2); R = √(Rdc² + Rac²).');
+  } else if (thick) {
+    notes.push(`Trace not wider than the skin depth ${(delta * 1e6).toFixed(2)} µm: DC resistance of the trace only.`);
   } else {
     notes.push(`Skin depth ${(delta * 1e6).toFixed(2)} µm is not below T/2: DC resistance of the trace only.`);
   }
   if (mode === 'odd') notes.push('Pair: odd-mode (differential) loss; resistances per trace.');
-  return { rdcOhmPerM: rdc, racOhmPerM: rac, rOhmPerM: r, lossDbPerM: NP_DB * r / (2 * z), skinUm: delta * 1e6, method, notes };
+  const lossDbPerM = NP_DB * r / (2 * z);
+  if (!Number.isFinite(lossDbPerM)) throw new Error('Conductor loss: non-finite result');
+  return { rdcOhmPerM: rdc, racOhmPerM: rac, rOhmPerM: r, lossDbPerM, skinUm: delta * 1e6, method, notes };
 }

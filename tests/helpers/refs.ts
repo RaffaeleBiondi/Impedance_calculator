@@ -228,3 +228,19 @@ export function cpwg(W: number, G: number, h: number, er: number): { z0: number;
   const eeff = 1 + (r3 / (r1 + r3)) * (er - 1);
   return { z0: (ETA0 / 2 / Math.sqrt(eeff)) / (r1 + r3), eeff };
 }
+
+/**
+ * Stripline conductor attenuation, Pozar (Microwave Engineering, stripline section), derived there from Wheeler's
+ * incremental inductance rule; no accuracy stated. Np/m, lengths in m (b: plane spacing, t: strip thickness),
+ * Rs = √(π f μ0 ρ) the surface resistance, Z0 the line impedance. Written from memory by the plan's author and
+ * not confirmed against the book (see V18a). Both branches are returned; `branch` is the one the formula selects.
+ */
+export function pozarStriplineAlphaC(W: number, b: number, t: number, er: number, z0: number, rs: number):
+  { a: number; aA: number; aB: number; branch: 'A' | 'B' } {
+  const A = 1 + 2 * W / (b - t) + (1 / Math.PI) * ((b + t) / (b - t)) * Math.log((2 * b - t) / t);
+  const B = 1 + b / (0.5 * W + 0.7 * t) * (0.5 + 0.414 * t / W + (1 / (2 * Math.PI)) * Math.log(4 * Math.PI * W / t));
+  const aA = 2.7e-3 * rs * er * z0 / (30 * Math.PI * (b - t)) * A;
+  const aB = 0.16 * rs / (z0 * b) * B;
+  const branch = Math.sqrt(er) * z0 < 120 ? 'A' : 'B';
+  return { a: branch === 'A' ? aA : aB, aA, aB, branch };
+}
