@@ -139,8 +139,7 @@ export function reducer(state: AppState, a: Action): Result {
         const d = x.kind === 'copper' ? dN() : dN();
         add = x.kind === 'copper' ? [d, c] : [c, d];
       } else {
-        const d = dN();
-        add = i === L.length - 1 ? [d, cuN()] : [d];
+        add = [dN()]; // after the last copper this is a bottom cover (valid)
       }
       const layers = [...L.slice(0, i + 1), ...add, ...L.slice(i + 1)];
       // guarantee unique ids when two layers of one kind are added at once

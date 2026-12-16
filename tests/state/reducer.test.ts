@@ -84,6 +84,20 @@ describe('reducer', () => {
     expect(e.stackup.etch.mode).toBe('trap');
   });
 
+  it('+Di after the last layer adds only a dielectric (no copper)', () => {
+    const cov = reducer(base(), { type: 'addCoverlay', side: 'bottom' }).state;
+    const L = cov.stackup.layers;
+    const r = reducer(cov, { type: 'addLayer', after: L[L.length - 1].id, kind: 'dielectric' }).state;
+    expect(r.stackup.layers.length).toBe(L.length + 1);
+    expect(r.stackup.layers[r.stackup.layers.length - 1].kind).toBe('dielectric');
+    expect(coppers(r.stackup).length).toBe(coppers(cov.stackup).length);
+    const s = base();
+    const last = s.stackup.layers[s.stackup.layers.length - 1].id;
+    const b = reducer(s, { type: 'addLayer', after: last, kind: 'dielectric' }).state;
+    expect(b.stackup.layers.length).toBe(s.stackup.layers.length + 1);
+    expect(b.stackup.layers[b.stackup.layers.length - 1].kind).toBe('dielectric');
+  });
+
   it('selectLayer resets refs to defaults; resetExample restores example with notice', () => {
     const s = base();
     const r = reducer(s, { type: 'selectLayer', id: 'cu2' }).state;
