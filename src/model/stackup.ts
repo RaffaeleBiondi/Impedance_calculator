@@ -11,8 +11,9 @@ export interface DielectricLayer {
   /**
    * Flex adhesive / bonding sheet / pure gum: `t` is the nominal (unpressed) thickness and the layer flows
    * into the gaps of the neighbouring signal copper. Over a trace the layer is `t` minus the thickness of each
-   * adjacent signal copper (the trace layer itself included), clamped at 0. Plane and mixed copper is
-   * treated as solid and does not sink into it. Default false: `t` is the finished distance (rigid prepreg).
+   * adjacent signal copper, clamped at 0. The trace itself counts only for the layer on its cover side (it is
+   * etched on its base and sinks into the other side), once. Plane and mixed copper is treated as solid and
+   * does not sink into it. Default false: `t` is the finished distance (rigid prepreg).
    */
   embeds?: boolean;
 }

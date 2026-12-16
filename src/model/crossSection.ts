@@ -26,6 +26,7 @@ export interface Selection { layerId: string; refAbove: string | null; refBelow:
 
 type Layer = CopperLayer | DielectricLayer;
 const EPS = 1e-9;
+const um = (mm: number): string => (mm * 1000).toFixed(1);
 
 /** Mask as the solver wants it: null when absent (t = 0). */
 const maskOrNull = (m: Mask): Mask | null => (m.t > 0 ? { ...m } : null);
@@ -108,29 +109,34 @@ export function buildCrossSection(
     return { er: pick.er, tand: pick.tand };
   };
 
-  // Thickness over the trace of a dielectric layer: a flex adhesive (embeds) loses the thickness of each
-  // adjacent signal copper (the trace layer included) that sinks into it; planes are solid and do not.
+  // Thickness over the trace of a dielectric layer: a flex adhesive (embeds) loses the thickness of adjacent
+  // signal copper that sinks into it. The trace is etched on its base and sinks only into the layer on its
+  // cover side; other adjacent signal copper sinks in too. Planes are solid and do not.
+  const gone: { d: DielectricLayer; red: number }[] = []; // embedding layers with nothing left over the trace
   const effT = (j: number): number => {
     const d = L[j] as DielectricLayer;
     if (!d.embeds) return d.t;
     let red = 0;
     for (const k of [j - 1, j + 1]) {
       const c = L[k];
-      if (c && c.kind === 'copper' && (k === i || c.role === 'signal')) red += c.t;
+      if (!c || c.kind !== 'copper') continue;
+      if (k === i ? j === i + coverDir : c.role === 'signal') red += c.t;
     }
     if (red <= 0) return d.t;
     const t = d.t - red;
     if (t <= EPS) {
-      warnings.push(`${d.material} (${(d.t * 1000).toFixed(1)} µm) is not thicker than the copper it embeds `
-        + `(${(red * 1000).toFixed(1)} µm): no adhesive left over the trace`);
+      warnings.push(`${d.material} (${um(d.t)} µm) is not thicker than the copper it embeds `
+        + `(${um(red)} µm): no adhesive left over the trace`);
+      gone.push({ d, red });
       return 0;
     }
-    notes.push(`${d.material}: ${(d.t * 1000).toFixed(1)} µm nominal, ${(t * 1000).toFixed(1)} µm over the trace (embeds copper)`);
+    notes.push(`${d.material}: ${um(d.t)} µm nominal, ${um(t)} µm over the trace (embeds copper)`);
     return t;
   };
 
-  const walk = (dir: -1 | 1, stop: number): Slab[] => {
+  const walk = (dir: -1 | 1, stop: number): { slabs: Slab[]; gone: { d: DielectricLayer; red: number }[] } => {
     const out: Slab[] = [];
+    const g0 = gone.length;
     for (let j = i + dir; j >= 0 && j < L.length; j += dir) {
       if (j === stop) break;
       const l = L[j];
@@ -143,10 +149,22 @@ export function buildCrossSection(
         notes.push(`${l.name} assumed cut out under the trace`);
       }
     }
-    return out;
+    return { slabs: out, gone: gone.slice(g0) };
+  };
+  // A referenced side with no dielectric left: the trace would touch the plane.
+  const touches = (w: ReturnType<typeof walk>, refIdx: number): string | null => {
+    if (refIdx < 0 || w.slabs.reduce((a, x) => a + x.t, 0) > EPS) return null;
+    const g = w.gone[0];
+    const ref = (L[refIdx] as CopperLayer).name;
+    return g
+      ? `${trace.name} touches ${ref}: ${g.d.material} (${um(g.d.t)} µm) is not thicker than the copper it embeds (${um(g.red)} µm)`
+      : `${trace.name} touches ${ref}: no dielectric between them`;
   };
 
-  const base = walk(baseDir, baseRefIdx);
+  const bw = walk(baseDir, baseRefIdx);
+  const bErr = touches(bw, baseRefIdx);
+  if (bErr) return { ok: false, error: bErr };
+  const base = bw.slabs;
   const baseRef = baseRefIdx >= 0;
   const baseOpenMask = baseRef ? null : maskOrNull(baseDir === 1 ? s.maskBottom : s.maskTop);
 
@@ -158,7 +176,10 @@ export function buildCrossSection(
   if (outer) {
     coverMask = maskOrNull(coverDir === -1 ? s.maskTop : s.maskBottom);
   } else {
-    cover = walk(coverDir, coverRefIdx);
+    const cw = walk(coverDir, coverRefIdx);
+    const cErr = touches(cw, coverRefIdx);
+    if (cErr) return { ok: false, error: cErr };
+    cover = cw.slabs;
     coverRef = coverRefIdx >= 0;
     coverOpenMask = coverRef ? null : maskOrNull(coverDir === -1 ? s.maskTop : s.maskBottom);
     const d = coverDir === -1 ? dielAbove : dielBelow;
