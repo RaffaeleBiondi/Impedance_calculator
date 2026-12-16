@@ -71,7 +71,7 @@ Script outside the app, using the repo's engine on this branch: all 12 PCBWay 4-
 (https://www.pcbway.com/pcb_prototype/Stack_up_for_FPC.html), layer roles L1 GND plane, L2 signal (RF), L3 GND plane, L4 signal.
 Configurations: (a) L2 between L1 and L3; (b) L4 covered microstrip over L3; (c) L2 over L1 with L3 and L4 voided under the trace
 (upper bound for a hatched L3; (a) is the lower bound). Targets: SE 50 Ω (find W) and diff 100 Ω (find W with gap 0.1 mm).
-Each with embeds on (pressed) and off (nominal). Report W (mm, mil), flag W or gap < 2 mil (0.0508 mm, PCBWay flex minimum),
+Each with embeds on (pressed) and off (nominal). Report W (mm, mil), flag W or gap < 60 µm (0.060 mm, the project's minimum; PCBWay lists 2 mil = 50.8 µm on its flex capabilities page and 3 mil = 76.2 µm as the smallest option on its FPC order form),
 Rdc (Ω/m and over 370 mm), conductor loss at 0.6 and 3 GHz, dielectric loss with an assumed tanδ 0.01, total over 370 mm.
 Stackup JSONs go in `examples/stackups/` (importable with "Import JSON").
 
