@@ -75,7 +75,7 @@ describe('Calculator', () => {
     expect(screen.getByRole('button', { name: 'Find W' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Find gap' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Round' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Diff' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Differential' }));
     expect(screen.getByRole('button', { name: 'Find gap' })).toBeInTheDocument();
     expect(screen.getByLabelText('Target impedance')).toHaveValue('100');
     fireEvent.click(screen.getByLabelText(/Most compact/));

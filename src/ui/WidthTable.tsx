@@ -11,6 +11,7 @@ import { failText, signedPct } from './synthText';
 import type { ImpClass } from '../state/types';
 import type { GapRule } from '../model/gapRule';
 import type { Job } from '../solver/protocol';
+import { IconDownload, IconPlay, IconPlus, IconStop, IconWarn } from './icons';
 
 type Refs = { above: string | null; below: string | null };
 const EPS = 1e-9;
@@ -148,14 +149,14 @@ export function WidthTable() {
                   <input type="checkbox" checked={c.G !== null} aria-label={`Coplanar G of ${c.name}`} onChange={(e) => setClass(c.id, { G: e.target.checked ? 0.2 : null })} />
                   {c.G !== null && <LenInput valueMm={c.G} unit={unit} aria-label={`G value of ${c.name}`} onChangeMm={(v) => v > 0 && setClass(c.id, { G: v })} />}
                 </td>
-                <td className="act"><button type="button" className="icon danger" aria-label={`Remove ${c.name}`} onClick={() => dispatch({ type: 'setClasses', classes: classes.filter((x) => x.id !== c.id) })}>✕</button></td>
+                <td className="act"><button type="button" className="icon danger" aria-label={`Remove ${c.name}`} onClick={() => dispatch({ type: 'setClasses', classes: classes.filter((x) => x.id !== c.id) })}>&times;</button></td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
       <div className="row wrap">
-        <button type="button" onClick={addClass}>Add class</button>
+        <button type="button" className="ghost" onClick={addClass}><IconPlus />Add class</button>
       </div>
 
       <fieldset className="layerpick">
@@ -181,10 +182,10 @@ export function WidthTable() {
 
       <div className="row wrap">
         {running
-          ? <button type="button" onClick={() => cancelRef.current?.()}>Cancel</button>
-          : <button type="button" disabled={!canRun} onClick={run}>Run table</button>}
+          ? <button type="button" onClick={() => cancelRef.current?.()}><IconStop />Cancel</button>
+          : <button type="button" className="primary" disabled={!canRun} onClick={run}><IconPlay />Run table</button>}
         {running && prog && <progress value={prog[0]} max={prog[1]} aria-label="Table progress" />}
-        {rows && <button type="button" onClick={download}>Download CSV</button>}
+        {rows && <button type="button" onClick={download}><IconDownload />Download CSV</button>}
       </div>
       {err && <p className="hint warn" role="status">{err}</p>}
 
@@ -211,7 +212,9 @@ export function WidthTable() {
                       <>
                         <td>{len(m.W)}</td><td>{len(m.S)}</td><td>{m.z.toFixed(2)}</td>
                         <td>{signedPct(((m.z - r.cls.target) / r.cls.target) * 100, 2)}%</td>
-                        <td className={below ? 'warn' : ''} title={below ? `Below fab minimum ${formatLen(calc.fmin, unit)}` : 'Meets fab minimum'}>{below ? '⚠' : '✓'}</td>
+                        <td className={below ? 'warn' : ''} title={below ? `Below fab minimum ${formatLen(calc.fmin, unit)}` : 'Meets fab minimum'}>
+                          {below ? <><IconWarn /><span className="sr-only">Below fab minimum</span></> : <><span className="okmark" aria-hidden="true">✓</span><span className="sr-only">Meets fab minimum</span></>}
+                        </td>
                       </>
                     ) : (
                       <td colSpan={5} className="warn"><Fail c={m} text={m.ok ? '' : mainFailText(m, r.cls, unit, calc.fmin)} /></td>

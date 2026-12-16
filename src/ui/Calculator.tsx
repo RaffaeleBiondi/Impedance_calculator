@@ -13,6 +13,10 @@ import { NumInput } from './NumInput';
 import { Results } from './Results';
 import { unitSuffix } from './lenText';
 import { compactText, failText } from './synthText';
+import { buildCrossSection } from '../model/crossSection';
+import { CrossSectionDiagram } from './CrossSectionDiagram';
+import { LinePicker } from './LinePicker';
+import { IconRound, IconSearch, IconWarn } from './icons';
 
 /** Worker reply for findW / findS (SynthResult) and compact (compactWithinTol adds a message on success). */
 type Synth = SynthResult & { message?: string };
@@ -207,107 +211,131 @@ export function Calculator() {
   };
 
   const refWarn = (id: string | null) => cu(id)?.role === 'signal'
-    ? <span className="warnicon" title="This reference has role signal, not plane" aria-label="Reference role is signal">⚠</span>
+    ? <span className="warnicon" title="This reference has role signal, not plane" aria-label="Reference role is signal"><IconWarn /></span>
     : null;
   const searching = busy === 'searching…';
 
+  // The drawing follows the inputs at once (no solve needed); W_top only once a result for these inputs is on screen.
+  const live = useMemo(() => {
+    const r = buildCrossSection(req.stackup, req.sel);
+    return r.ok ? r.xs : null;
+  }, [req.stackup, req.sel]);
+  const liveNames = namesOf(req);
+  const wtop = shown && shown.key === key && shown.result.ok ? shown.result.wtop : undefined;
+
   return (
     <div className="calcbody">
-      <div className="row wrap">
-        <label>Layer
-          <select aria-label="Signal layer" value={calc.layerId} onChange={(e) => { setMsg(null); dispatch({ type: 'selectLayer', id: e.target.value }); }}>
-            {layerOpts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        </label>
-        <label>Ref above
-          <span className="inl">
-            <select aria-label="Reference above" value={calc.refAbove ?? ''} onChange={(e) => { setMsg(null); dispatch({ type: 'setRefs', above: e.target.value || null, below: calc.refBelow }); }}>
-              <option value="">none</option>
-              {aboveOpts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+      <div className="calc-in">
+        <LinePicker diff={diff} cpw={calc.cpw} onType={setType} onCpw={(cpw) => edit({ cpw })} />
+
+        <div className="layerrow">
+          <label>Layer
+            <select aria-label="Signal layer" value={calc.layerId} onChange={(e) => { setMsg(null); dispatch({ type: 'selectLayer', id: e.target.value }); }}>
+              {layerOpts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
-            {refWarn(calc.refAbove)}
-          </span>
-        </label>
-        <label>Ref below
-          <span className="inl">
-            <select aria-label="Reference below" value={calc.refBelow ?? ''} onChange={(e) => { setMsg(null); dispatch({ type: 'setRefs', above: calc.refAbove, below: e.target.value || null }); }}>
-              <option value="">none</option>
-              {belowOpts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-            {refWarn(calc.refBelow)}
-          </span>
-        </label>
-      </div>
-
-      <div className="row wrap">
-        <div className="seg" role="group" aria-label="Line type">
-          <button type="button" aria-pressed={!diff} onClick={() => setType('se')}>SE</button>
-          <button type="button" aria-pressed={diff} onClick={() => setType('diff')}>Diff</button>
+          </label>
+          <label>Ref above
+            <span className="inl">
+              <select aria-label="Reference above" value={calc.refAbove ?? ''} onChange={(e) => { setMsg(null); dispatch({ type: 'setRefs', above: e.target.value || null, below: calc.refBelow }); }}>
+                <option value="">none</option>
+                {aboveOpts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+              {refWarn(calc.refAbove)}
+            </span>
+          </label>
+          <label>Ref below
+            <span className="inl">
+              <select aria-label="Reference below" value={calc.refBelow ?? ''} onChange={(e) => { setMsg(null); dispatch({ type: 'setRefs', above: calc.refAbove, below: e.target.value || null }); }}>
+                <option value="">none</option>
+                {belowOpts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+              {refWarn(calc.refBelow)}
+            </span>
+          </label>
         </div>
-        <div className="seg" role="group" aria-label="Trace profile">
-          <button type="button" aria-pressed={!etch} onClick={() => { setMsg(null); dispatch({ type: 'setEtch', patch: { mode: 'rect' } }); }}>Rect</button>
-          <button type="button" aria-pressed={etch} title="Etch rule from the stackup" onClick={() => { setMsg(null); dispatch({ type: 'setEtch', patch: { mode: 'trap' } }); }}>Trapezoid</button>
-        </div>
-        <label className="inl"><input type="checkbox" checked={calc.cpw} onChange={(e) => edit({ cpw: e.target.checked })} /> Coplanar GND</label>
-        <label className="inl">Mesh
-          <select aria-label="Mesh" value={calc.q} onChange={(e) => edit({ q: Number(e.target.value) === 2 ? 2 : 1 })}>
-            <option value={1}>normal</option>
-            <option value={2}>fine</option>
-          </select>
-        </label>
-      </div>
 
-      <div className="inputs">
-        <label>W ({u})<LenInput aria-label="Width W" valueMm={calc.W} unit={unit} disabled={calc.compact} onChangeMm={(W) => W > 0 && edit({ W })} /></label>
-        {diff && <label>S ({u})<LenInput aria-label="Gap S" valueMm={calc.S} unit={unit} disabled={calc.compact} onChangeMm={(S) => S > 0 && edit({ S })} /></label>}
-        {calc.cpw && <label>G ({u})<LenInput aria-label="Coplanar gap G" valueMm={calc.G} unit={unit} onChangeMm={(G) => G > 0 && edit({ G })} /></label>}
-        <label>Target (Ω)<NumInput aria-label="Target impedance" value={calc.target} onChange={(target) => target > 0 && edit({ target })} /></label>
-        <label>Fab min ({u})<LenInput aria-label="Fab minimum" title="Minimum W and gap" valueMm={calc.fmin} unit={unit} onChangeMm={(fmin) => fmin >= 0 && edit({ fmin })} /></label>
-      </div>
-
-      <div className="row wrap">
-        <label className="inl" title="Narrowest W (or smallest 2W + gap) within the tolerance">
-          <input type="checkbox" checked={calc.compact} onChange={(e) => edit({ compact: e.target.checked })} /> Most compact within ±
-        </label>
-        <NumInput aria-label="Tolerance (%)" className="tol" value={calc.tol} onChange={(tol) => tol > 0 && tol < 50 && edit({ tol })} />
-        <span className="unit">%</span>
-      </div>
-
-      <div className="row wrap">
-        <label>f (GHz)<NumInput aria-label="Frequency for loss (GHz)" value={calc.freqGHz} onChange={(freqGHz) => freqGHz > 0 && set({ freqGHz })} /></label>
-        <label title="Length for delay">L1 ({u})<OptLen label="Length L1" valueMm={calc.L1} unit={unit} onChangeMm={(L1) => set({ L1 })} /></label>
-        <label title="Second length for skew">L2 ({u})<OptLen label="Length L2" valueMm={calc.L2} unit={unit} onChangeMm={(L2) => set({ L2 })} /></label>
-      </div>
-
-      <div className="row wrap">
-        {!calc.compact && <button type="button" className="primary" disabled={searching} onClick={() => synth('findW')}>Find W</button>}
-        {diff && !calc.compact && <button type="button" disabled={searching} onClick={() => synth('findS')}>Find gap</button>}
-        {!calc.compact && (
-          <button type="button" title={`Round W and S to ${toDisplay(ROUND_STEP[unit], unit).toFixed(unit === 'mil' ? 1 : unit === 'um' ? 0 : 3)} ${u}`} onClick={round}>Round</button>
+        {live && (
+          <CrossSectionDiagram
+            xs={live}
+            line={{ W: calc.W, S: diff ? calc.S : undefined, G: calc.cpw ? calc.G : null, Wtop: wtop }}
+            names={{ above: liveNames.above, below: liveNames.below }}
+            unit={unit}
+            stackup={req.stackup}
+            layerId={req.sel.layerId}
+          />
         )}
-        <span className="busy" aria-live="polite">{busy ?? ''}</span>
+
+        <div className="dims">
+          <label className="dim">W <span className="u">{u}</span><LenInput aria-label="Width W" valueMm={calc.W} unit={unit} disabled={calc.compact} onChangeMm={(W) => W > 0 && edit({ W })} /></label>
+          {diff && <label className="dim">S <span className="u">{u}</span><LenInput aria-label="Gap S" valueMm={calc.S} unit={unit} disabled={calc.compact} onChangeMm={(S) => S > 0 && edit({ S })} /></label>}
+          {calc.cpw && <label className="dim">G <span className="u">{u}</span><LenInput aria-label="Coplanar gap G" valueMm={calc.G} unit={unit} onChangeMm={(G) => G > 0 && edit({ G })} /></label>}
+          <label className="dim target">Target <span className="u">Ω</span><NumInput aria-label="Target impedance" value={calc.target} onChange={(target) => target > 0 && edit({ target })} /></label>
+          <label className="dim">Fab min <span className="u">{u}</span><LenInput aria-label="Fab minimum" title="Minimum W and gap" valueMm={calc.fmin} unit={unit} onChangeMm={(fmin) => fmin >= 0 && edit({ fmin })} /></label>
+        </div>
+
+        <div className="actions">
+          {!calc.compact && <button type="button" className="primary" disabled={searching} onClick={() => synth('findW')}><IconSearch />Find W</button>}
+          {diff && !calc.compact && <button type="button" disabled={searching} onClick={() => synth('findS')}><IconSearch />Find gap</button>}
+          {!calc.compact && (
+            <button type="button" title={`Round W and S to ${toDisplay(ROUND_STEP[unit], unit).toFixed(unit === 'mil' ? 1 : unit === 'um' ? 0 : 3)} ${u}`} onClick={round}><IconRound />Round</button>
+          )}
+          <span className="compact">
+            <label className="inl switch" title="Narrowest W (or smallest 2W + gap) within the tolerance">
+              <input type="checkbox" checked={calc.compact} onChange={(e) => edit({ compact: e.target.checked })} /> Most compact within ±
+            </label>
+            <NumInput aria-label="Tolerance (%)" className="tol" value={calc.tol} onChange={(tol) => tol > 0 && tol < 50 && edit({ tol })} />
+            <span className="unit">%</span>
+          </span>
+          <span className="busy" aria-live="polite">{busy ?? ''}</span>
+        </div>
+
+        {msg && (
+          <div className={`msg ${msg.cls}`} role="status">
+            <span>{msg.text}</span>
+            {msg.detail && (
+              <details className="more">
+                <summary>Why?</summary>
+                <p className="hint">{msg.detail}</p>
+              </details>
+            )}
+          </div>
+        )}
+
+        <details className="fold adv">
+          <summary>Profile, mesh, loss and delay</summary>
+          <div className="advbody">
+            <div className="seg" role="group" aria-label="Trace profile">
+              <button type="button" aria-pressed={!etch} onClick={() => { setMsg(null); dispatch({ type: 'setEtch', patch: { mode: 'rect' } }); }}>
+                <svg className="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="8" width="16" height="8" rx="0.5" /></svg>Rect
+              </button>
+              <button type="button" aria-pressed={etch} title="Etch rule from the stackup" onClick={() => { setMsg(null); dispatch({ type: 'setEtch', patch: { mode: 'trap' } }); }}>
+                <svg className="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 16h18l-4-8H7z" /></svg>Trapezoid
+              </button>
+            </div>
+            <label className="inl">Mesh
+              <select aria-label="Mesh" value={calc.q} onChange={(e) => edit({ q: Number(e.target.value) === 2 ? 2 : 1 })}>
+                <option value={1}>normal</option>
+                <option value={2}>fine</option>
+              </select>
+            </label>
+            <label>f (GHz)<NumInput aria-label="Frequency for loss (GHz)" value={calc.freqGHz} onChange={(freqGHz) => freqGHz > 0 && set({ freqGHz })} /></label>
+            <label title="Length for delay">L1 ({u})<OptLen label="Length L1" valueMm={calc.L1} unit={unit} onChangeMm={(L1) => set({ L1 })} /></label>
+            <label title="Second length for skew">L2 ({u})<OptLen label="Length L2" valueMm={calc.L2} unit={unit} onChangeMm={(L2) => set({ L2 })} /></label>
+          </div>
+        </details>
       </div>
 
-      {msg && (
-        <div className={`msg ${msg.cls}`} role="status">
-          <span>{msg.text}</span>
-          {msg.detail && (
-            <details className="more">
-              <summary>Why?</summary>
-              <p className="hint">{msg.detail}</p>
-            </details>
-          )}
-        </div>
-      )}
-
-      <Results
-        result={shown?.result ?? null}
-        line={shown?.line ?? lineOf(req)}
-        calc={calc}
-        unit={unit}
-        names={shown?.names ?? namesOf(req)}
-        freqGHz={shown?.freqGHz}
-      />
+      <div className="calc-out">
+        <Results
+          result={shown?.result ?? null}
+          line={shown?.line ?? lineOf(req)}
+          calc={calc}
+          unit={unit}
+          names={shown?.names ?? namesOf(req)}
+          freqGHz={shown?.freqGHz}
+          diagram={false}
+        />
+      </div>
     </div>
   );
 }

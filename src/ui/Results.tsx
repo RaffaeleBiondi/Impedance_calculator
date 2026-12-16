@@ -5,6 +5,7 @@ import type { Unit } from '../model/units';
 import { CrossSectionDiagram, geometryLine } from './CrossSectionDiagram';
 import { FieldPlot } from './FieldPlot';
 import { lenText } from './lenText';
+import { IconWarn } from './icons';
 
 /** Deviation chip class as in the original page: within tol ok, within 2·tol warn, beyond bad (dev is a fraction, tol in %). */
 export function chipClass(dev: number, tolPct: number): 'ok' | 'warn' | 'bad' {
@@ -24,9 +25,11 @@ interface Props {
   names: { layer: string; above: string | null; below: string | null };
   /** Frequency the loss was computed at (defaults to calc.freqGHz). */
   freqGHz?: number;
+  /** Draw the cross-section here (default). The calculator draws it next to its inputs and passes false. */
+  diagram?: boolean;
 }
 
-export function Results({ result, line, calc, unit, names, freqGHz }: Props) {
+export function Results({ result, line, calc, unit, names, freqGHz, diagram = true }: Props) {
   if (result && !result.ok) return <div className="msg bad" role="alert">{result.error}</div>;
   const diff = result?.kind === 'diff';
   const z = !result ? NaN : result.kind === 'se' ? result.r.Z0 : result.r.Zdiff;
@@ -68,23 +71,29 @@ export function Results({ result, line, calc, unit, names, freqGHz }: Props) {
   const geom = { W: line.W, S: diff ? line.S : undefined, G: line.G ?? null, Wtop: result?.ok ? result.wtop : undefined };
   const refNames = { above: names.above, below: names.below };
 
+  const tgt = +calc.target.toFixed(2);
   return (
     <div className="results">
-      <div className="result">
+      <div className={`zcard ${chip}`}>
         <div className="big">
           <span className="lbl">{diff ? 'Zdiff' : 'Z0'}</span>
           <span className="val">{fmt(z)}<small>Ω</small></span>
-          <span className={`chip devchip ${chip}`}>
-            {Number.isFinite(dev) ? `${dev >= 0 ? '+' : ''}${(dev * 100).toFixed(1)} % vs ${+calc.target.toFixed(2)} Ω` : '–'}
-          </span>
         </div>
-        <div className="kv">
-          {items.map(([k, v]) => <div key={k}><span>{k}</span><span>{v}</span></div>)}
+        <div className="zside">
+          <span className={`chip devchip ${chip}`}>
+            {Number.isFinite(dev) ? `${dev >= 0 ? '+' : ''}${(dev * 100).toFixed(1)} % vs ${tgt} Ω` : '–'}
+          </span>
+          <TolBar z={z} target={calc.target} tolPct={calc.tol} />
         </div>
       </div>
+      {items.length > 0 && (
+        <div className="kv">
+          {items.map(([k, v]) => <div key={k} className="tile"><span>{k}</span><span>{v}</span></div>)}
+        </div>
+      )}
       {(fab.length > 0 || oddOnly) && (
         <div className="row wrap chips">
-          {fab.map((f) => <span key={f.text} className={`chip ${f.cls}`}>{f.text}</span>)}
+          {fab.map((f) => <span key={f.text} className={`chip ${f.cls}`}><IconWarn />{f.text}</span>)}
           {oddOnly && <span className="chip warn">Odd mode only</span>}
         </div>
       )}
@@ -96,6 +105,15 @@ export function Results({ result, line, calc, unit, names, freqGHz }: Props) {
       )}
       {xs && (
         <>
+          {xs.warnings.map((w) => <p key={w} className="warnline"><IconWarn /><span>{w}</span></p>)}
+          {result?.ok && (
+            <FieldPlot
+              result={result}
+              line={geom}
+              names={{ base: xs.flipped ? names.above : names.below, cover: xs.flipped ? names.below : names.above }}
+            />
+          )}
+          {diagram && <CrossSectionDiagram xs={xs} line={geom} names={refNames} unit={unit} />}
           <p className="geo">
             {geometryLine(xs, refNames, unit)}
             {geom.Wtop != null ? ` · W_top ${lenText(geom.Wtop, unit)}` : ''}
@@ -106,23 +124,28 @@ export function Results({ result, line, calc, unit, names, freqGHz }: Props) {
               <p className="geo">{geometryLine(xs, refNames, unit, false)}</p>
             </details>
           )}
-          {xs.warnings.map((w) => <p key={w} className="warnline">⚠ {w}</p>)}
           {xs.notes.length > 0 && (
             <details className="more">
               <summary>Assumptions ({xs.notes.length})</summary>
               <ul className="hint">{xs.notes.map((n) => <li key={n}>{n}</li>)}</ul>
             </details>
           )}
-          {result?.ok && (
-            <FieldPlot
-              result={result}
-              line={geom}
-              names={{ base: xs.flipped ? names.above : names.below, cover: xs.flipped ? names.below : names.above }}
-            />
-          )}
-          <CrossSectionDiagram xs={xs} line={geom} names={refNames} unit={unit} />
         </>
       )}
     </div>
+  );
+}
+
+/** Where Z sits against the target: a ±2·tol scale with the ±tol window shaded (decorative; the chip carries the number). */
+function TolBar({ z, target, tolPct }: { z: number; target: number; tolPct: number }) {
+  const span = 2 * tolPct / 100;
+  const pos = Number.isFinite(z) ? Math.max(0, Math.min(1, 0.5 + (z - target) / target / (2 * span))) : null;
+  return (
+    <svg className="tolbar" viewBox="0 0 100 14" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+      <rect x={0} y={5} width={100} height={4} rx={2} className="tb-track" />
+      <rect x={25} y={5} width={50} height={4} className="tb-band" />
+      <line x1={50} x2={50} y1={2} y2={12} className="tb-target" />
+      {pos !== null && <rect x={pos * 100 - 1.5} y={0} width={3} height={14} rx={1} className="tb-mark" />}
+    </svg>
   );
 }

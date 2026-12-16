@@ -1,10 +1,12 @@
-import { useMemo } from 'react';
+import { useId, useMemo } from 'react';
 import type { CrossSection } from '../model/crossSection';
 import type { LineGeom } from '../solver/problem';
 import type { Unit } from '../model/units';
+import type { Stackup } from '../model/stackup';
 import { useThemeVersion } from './theme';
 import { topologyLabel } from './topology';
 import { erText, lenText, unitSuffix } from './lenText';
+import { useWidth } from './useWidth';
 
 /** One horizontal band of the schematic cross-section, top to bottom in stackup order. */
 export type Row =
@@ -83,17 +85,16 @@ export function geometryLine(xs: CrossSection, names: RefNames, unit: Unit, comp
   }).join(' | ');
 }
 
-const VW = 640;
-const CX = 436; // centre of the line drawing; labels sit on the left
-const HALF = 196; // half-width available for the drawing
+/** Default drawing width (viewBox units = CSS px once measured); the drawing follows its container width. */
+const VW0 = 640;
 const LX = 8;
 
 function rowHeight(r: Row): number {
   switch (r.kind) {
-    case 'plane': return 16;
+    case 'plane': return 18;
     case 'air': return r.open ? 30 : 38;
     case 'mask': return 16;
-    case 'trace': return 22;
+    case 'trace': return 24;
     case 'more': return 26;
     case 'slab': return Math.min(60, Math.max(40, r.t * 160));
   }
@@ -101,16 +102,48 @@ function rowHeight(r: Row): number {
 
 const S = (v: string) => ({ fill: `var(${v})` });
 
-interface Props { xs: CrossSection; line: LineGeom; names: RefNames; unit: Unit }
+/** Flex material roles, taken from the stackup: coverlay film (outside the outer copper) and adhesives that embed copper. */
+export interface FlexInfo { film: Set<string>; glue: Set<string>; fill: { kind: 'glue' | 'film'; name: string } | null }
+
+export function flexInfo(s: Stackup, layerId: string, flipped: boolean): FlexInfo {
+  const L = s.layers;
+  const cu = L.flatMap((l, i) => (l.kind === 'copper' ? [i] : []));
+  const first = cu[0] ?? -1, last = cu[cu.length - 1] ?? L.length;
+  const film = new Set<string>(), glue = new Set<string>();
+  L.forEach((l, i) => {
+    if (l.kind !== 'dielectric') return;
+    if (l.embeds) glue.add(l.material);
+    else if (i < first || i > last) film.add(l.material);
+  });
+  // The dielectric that fills the trace row is the cover-side neighbour (above when the base is below).
+  const i = L.findIndex((l) => l.id === layerId);
+  const n = i >= 0 ? L[flipped ? i + 1 : i - 1] : undefined;
+  const fill = n && n.kind === 'dielectric' && (n.embeds || film.has(n.material))
+    ? { kind: n.embeds ? 'glue' as const : 'film' as const, name: n.material } : null;
+  return { film, glue, fill };
+}
+
+interface Props {
+  xs: CrossSection; line: LineGeom; names: RefNames; unit: Unit;
+  /** Optional: lets coverlay film and copper-embedding adhesive bands be drawn in their own colours. */
+  stackup?: Stackup; layerId?: string;
+}
 
 /** Schematic cross-section of the line being calculated (inline SVG, CSS-token colours). */
-export function CrossSectionDiagram({ xs, line, names, unit }: Props) {
+export function CrossSectionDiagram({ xs, line, names, unit, stackup, layerId }: Props) {
   const theme = useThemeVersion();
+  const [box, measured] = useWidth<HTMLDivElement>();
+  const hatch = `xs-hatch-${useId().replace(/[^\w-]/g, '')}`;
   const diff = line.S != null && line.S > 0;
   const cpw = line.G != null && line.G > 0;
   const title = topologyLabel(xs.topology, diff, cpw);
+  const flex = useMemo(() => (stackup && layerId ? flexInfo(stackup, layerId, xs.flipped) : null), [stackup, layerId, xs.flipped]);
+  const VW = measured > 0 ? Math.max(300, Math.min(900, measured)) : VW0;
 
   const svg = useMemo(() => {
+    const narrow = VW < 480;
+    const HALF = narrow ? Math.round((VW - 96) / 2) : Math.min(260, Math.round((VW - 248) / 2));
+    const CX = VW - HALF - 4;
     const rows = compactRows(stackRows(xs, names));
     const tops: number[] = [];
     let y = 4;
@@ -124,7 +157,7 @@ export function CrossSectionDiagram({ xs, line, names, unit }: Props) {
     // horizontal scale (mm → px)
     const W = line.W, Sg = diff ? (line.S as number) : 0, G = cpw ? (line.G as number) : 0;
     const xb = diff ? Sg / 2 + W : W / 2;
-    const sx = Math.min((2 * HALF - 40) / (2 * (xb + G)), 160 / (2 * xb));
+    const sx = Math.min((2 * HALF - 40) / (2 * (xb + G)), (narrow ? 0.62 : 0.45) * HALF / xb);
     const X = (x: number) => CX + x * sx;
     const inset = line.Wtop != null && line.Wtop < W ? ((W - line.Wtop) / 2) : 0;
     const poly = (x0: number, x1: number, d0: number, d1: number) =>
@@ -149,16 +182,33 @@ export function CrossSectionDiagram({ xs, line, names, unit }: Props) {
     dims.push({ x0: X(diff ? Sg / 2 : -xb), x1: X(xb), text: `W ${num(W)}` });
     if (cpw) dims.push({ x0: X(xb), x1: X(xb + G), text: `G ${num(G)}` });
 
+    /** Band label: one line on a wide drawing, name over values on a narrow one. */
+    const label = (y0: number, h: number, head: string, rest: string, cls: string) => (narrow
+      ? (
+        <text x={LX} y={y0 + h / 2 - 7} dominantBaseline="central" className={cls}>
+          {head}{' '}<tspan x={LX} dy={14}>{rest}</tspan>
+        </text>
+      )
+      : <text x={LX} y={y0 + h / 2} dominantBaseline="central" className={cls}>{`${head} · ${rest}`}</text>);
+
+    const flexOf = (name: string): 'glue' | 'film' | null =>
+      (flex?.glue.has(name) ? 'glue' : flex?.film.has(name) ? 'film' : null);
+
     let tone = 0;
     return (
       <svg viewBox={`0 0 ${VW} ${VH}`} width="100%" role="img" aria-label={`${title} cross-section`} className="xs-svg">
+        <defs>
+          <pattern id={hatch} width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <line x1="0" y1="0" x2="0" y2="7" className="xs-hatchline" />
+          </pattern>
+        </defs>
         {rows.map((r, k) => {
           const y0 = tops[k], h = rowHeight(r), mid = y0 + h / 2;
           switch (r.kind) {
             case 'plane':
               return (
                 <g key={k}>
-                  <rect x={0} y={y0} width={VW} height={h} style={S('--accent')} />
+                  <rect x={0} y={y0} width={VW} height={h} style={S('--cu-plane')} />
                   <text x={LX} y={mid} dominantBaseline="central" className="xs-plane">{r.name}</text>
                 </g>
               );
@@ -176,16 +226,18 @@ export function CrossSectionDiagram({ xs, line, names, unit }: Props) {
               return (
                 <g key={k}>
                   <rect x={0} y={y0} width={VW} height={h} style={S('--xs-mask')} />
-                  <text x={LX} y={mid} dominantBaseline="central" className="xs-lbl">{`mask ${lenText(r.t, unit)} · εr ${erText(r.er)}`}</text>
+                  <text x={LX} y={mid} dominantBaseline="central" className="xs-lbl xs-onmask">{`mask ${lenText(r.t, unit)} · εr ${erText(r.er)}`}</text>
                 </g>
               );
             case 'slab': {
-              const t = tone++ % 2 ? '--xs-diel-b' : '--xs-diel-a';
+              const f = flexOf(r.label);
+              const t = f === 'film' ? '--xs-film' : f === 'glue' ? '--xs-glue' : tone++ % 2 ? '--xs-diel-b' : '--xs-diel-a';
               return (
-                <g key={k}>
+                <g key={k} className={f ? `xs-${f}` : undefined}>
                   <rect x={0} y={y0} width={VW} height={h} style={S(t)} />
+                  {f === 'glue' && <rect x={0} y={y0} width={VW} height={h} fill={`url(#${hatch})`} />}
                   {r.cut && <rect x={1} y={y0 + 1} width={VW - 2} height={h - 2} className="xs-cut" />}
-                  <text x={LX} y={mid} dominantBaseline="central" className="xs-lbl">{`${r.label} · ${lenText(r.t, unit)} · εr ${erText(r.er)}`}</text>
+                  {label(y0, h, r.label, `${lenText(r.t, unit)} · εr ${erText(r.er)}`, 'xs-lbl')}
                 </g>
               );
             }
@@ -194,23 +246,27 @@ export function CrossSectionDiagram({ xs, line, names, unit }: Props) {
                 <g key={k}>
                   <rect x={0} y={y0} width={VW} height={h} style={S('--xs-diel-b')} />
                   <rect x={1} y={y0 + 1} width={VW - 2} height={h - 2} className="xs-cut" />
-                  <text x={LX} y={mid} dominantBaseline="central" className="xs-lbl muted">{`… ${r.n} layers to surface · ${lenText(r.t, unit)}`}</text>
+                  <text x={LX} y={mid} dominantBaseline="central" className="xs-lbl">{`… ${r.n} layers to surface · ${lenText(r.t, unit)}`}</text>
                 </g>
               );
             case 'trace': {
-              const fill = xs.outer ? '--xs-air' : '--xs-diel-a';
+              const ff = xs.outer ? null : flex?.fill ?? null;
+              const fill = xs.outer ? '--xs-air' : ff?.kind === 'glue' ? '--xs-glue' : ff?.kind === 'film' ? '--xs-film' : '--xs-diel-a';
               return (
-                <g key={k}>
+                <g key={k} className={ff ? `xs-${ff.kind}` : undefined}>
                   <rect x={0} y={y0} width={VW} height={h} style={S(fill)} />
+                  {ff?.kind === 'glue' && <rect x={0} y={y0} width={VW} height={h} fill={`url(#${hatch})`} />}
                   {mask && <rect x={0} y={baseAtBottom ? y0 + h - 4 : y0} width={VW} height={4} style={S('--xs-mask')} />}
-                  <text x={LX} y={mid} dominantBaseline="central" className="xs-lbl muted">{`T ${lenText(r.T, unit)}`}</text>
+                  <text x={LX} y={mid} dominantBaseline="central" className="xs-lbl muted">
+                    {`T ${lenText(r.T, unit)}${ff && !narrow ? ` · in ${ff.name}` : ''}`}
+                  </text>
                 </g>
               );
             }
           }
         })}
         {mask && shapes.map((p, k) => <polygon key={`m${k}`} points={p} className="xs-maskline" />)}
-        {shapes.map((p, k) => <polygon key={`c${k}`} points={p} style={S('--accent')} />)}
+        {shapes.map((p, k) => <polygon key={`c${k}`} points={p} className="xs-cu" />)}
         {dims.map((d, k) => (
           <g key={`d${k}`} className="xs-dim">
             <line x1={d.x0} y1={dimY} x2={d.x1} y2={dimY} />
@@ -222,13 +278,15 @@ export function CrossSectionDiagram({ xs, line, names, unit }: Props) {
     );
     // theme: CSS variables re-resolve on their own, but redraw on theme change as the owner asked
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [xs, line.W, line.S, line.G, line.Wtop, names.above, names.below, unit, diff, cpw, title, theme]);
+  }, [xs, line.W, line.S, line.G, line.Wtop, names.above, names.below, unit, diff, cpw, title, theme, VW, flex, hatch]);
 
   return (
     <figure className="xsdiag" aria-label="Cross-section">
-      <div className="xs-title">{title}</div>
-      {svg}
-      <figcaption className="hint">not to scale · {unitSuffix(unit)}</figcaption>
+      <figcaption className="xs-head">
+        <span className="xs-title">{title}</span>
+        <span className="hint">not to scale · {unitSuffix(unit)}</span>
+      </figcaption>
+      <div className="xs-box" ref={box}>{svg}</div>
     </figure>
   );
 }
