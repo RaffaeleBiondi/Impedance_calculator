@@ -22,7 +22,7 @@ V17a/V17b validation, draft `src/solver/conductor.ts` (not wired).
 ## Task 1: Wire conductor loss into the engine and validate it (V18)
 
 Files: `src/solver/conductor.ts` (draft exists — review, fix, keep the public names), `src/solver/engine.ts`,
-`src/solver/synthesis.ts`, `src/ui/Calculator.tsx` (only `buildRequest`), `tests/solver/conductor.test.ts` (new),
+`src/solver/synthesis.ts`, `tests/solver/conductor.test.ts` (new),
 `tests/helpers/validation.ts`, `tests/solver/references.validation.test.ts`, `scripts/fd-reference/cases.py`.
 Do NOT change any other UI file (a parallel task is rewriting the UI).
 
@@ -30,7 +30,7 @@ Do NOT change any other UI file (a parallel task is rewriting the UI).
    `cond?: ConductorLoss` to both result kinds: SE uses mode `'se'` and z = Z0; a pair uses mode `'odd'` and z = Zodd.
    `lossDbPerM` stays the dielectric loss (unchanged). Conductor-loss failures must not fail the analysis (omit `cond`, add nothing).
 2. Synthesis must not pay for it: `zOf` in `synthesis.ts` evaluates with `conductor: false`; `finish()` keeps the caller's flag.
-3. `buildRequest` in `Calculator.tsx` sets `conductor: true` (Sweep and WidthTable keep it off).
+3. (Moved to Task 4: the calculator request sets `conductor: true`; Sweep and WidthTable keep it off.)
 4. Method (keep): R_ac = ω·ΔL, ΔL = change of L = 1/(c²·C_air) when every metal wall recedes by δ/2 (Wheeler's incremental
    inductance rule); R = √(Rdc² + Rac²); when δ ≥ T/2 use Rdc only (method 'dc'). α = R/(2Z) Np/m → dB.
    Check `recede()` carefully: trace faces, pair inner edges (S + 2d), coplanar GND edges (G + 2d), both reference planes,
@@ -76,4 +76,5 @@ Rdc (Ω/m and over 370 mm), conductor loss at 0.6 and 3 GHz, dielectric loss wit
 Stackup JSONs go in `examples/stackups/` (importable with "Import JSON").
 
 ## Task 4: Show conductor loss in the new UI (after Tasks 1 and 2 are merged on the branch)
+`buildRequest` in `Calculator.tsx` sets `conductor: true` (Sweep and WidthTable keep it off).
 Results: conductor loss dB/m, R(f) and Rdc Ω/m, total loss (dielectric + conductor), and over length L1 when set; method/notes.
