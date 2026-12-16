@@ -429,7 +429,7 @@ export const V7_CASES: ConvCase[] = [
   { name: 'outer diff 0.15/0.2', xs: oB, line: { W: 0.15, S: 0.2 } },
   { name: 'outer diff 0.3/0.18', xs: oB, line: { W: 0.3, S: 0.18 } },
   { name: 'embedded microstrip (In2, ref In1)', xs: () => xsOf(ex, sel('cu2', 'cu1', null)), line: { W: 0.15 } },
-  { name: 'embedded, open base (In2, ref In3)', xs: () => xsOf(ex, sel('cu0', null, 'cu1')), line: { W: 0.15 } },
+  { name: 'embedded, open base (In2, ref In3)', xs: () => xsOf(ex, sel('cu2', null, 'cu3')), line: { W: 0.15 } },
   { name: 'skip-layer stripline (In5, In3/In6)', xs: () => xsOf(ex, sel('cu5', 'cu3', 'cu6')), line: { W: 0.15 } },
   { name: 'CPW no ground (F.Cu)', xs: () => xsOf(ex, sel('cu0', null, null)), line: { W: 0.2, G: 0.15 } },
   { name: 'CPWG stripline (In5)', xs: () => xsOf(ex, sel('cu5', 'cu4', 'cu6')), line: { W: 0.135, G: 0.15 } },
