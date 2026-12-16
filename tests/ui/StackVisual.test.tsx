@@ -10,12 +10,13 @@ function Grab() { state = useStore().state; return null; }
 const mount = () => render(<StoreProvider initial={defaultAppState()}><Grab /><StackupEditor /></StoreProvider>);
 
 describe('visual stackup', () => {
-  it('selects a signal layer when its bar is clicked; planes are not buttons', () => {
+  it('selects a layer when its bar is clicked, planes included', () => {
     mount();
     const drawing = screen.getByRole('list', { name: 'Stackup drawing' });
     expect(drawing.querySelectorAll('li')).toHaveLength(19 + 2); // 19 layers + both masks
     expect(screen.getByRole('button', { name: 'Calculate on In5.Cu' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.queryByRole('button', { name: 'Calculate on In1.Cu' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Calculate on In1.Cu' }));
+    expect(state.calc.layerId).toBe('cu1');
     fireEvent.click(screen.getByRole('button', { name: 'Calculate on F.Cu' }));
     expect(state.calc.layerId).toBe('cu0');
     expect(screen.getByRole('button', { name: 'Calculate on F.Cu' })).toHaveAttribute('aria-pressed', 'true');

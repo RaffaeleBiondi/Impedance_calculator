@@ -14,7 +14,7 @@ const H = 340; // px for the whole board; thin layers get a minimum height so th
 
 /**
  * The stackup drawn as coloured bars, top to bottom, height following thickness (with a floor for thin layers).
- * Copper that can carry a signal is a button: clicking it calculates on that layer.
+ * Every copper bar is a button: clicking it calculates on that layer, as "select" does in the layer table.
  */
 export function StackVisual({ stackup, unit, selected, refs, onSelect }: Props) {
   const L = stackup.layers;
@@ -59,13 +59,9 @@ export function StackVisual({ stackup, unit, selected, refs, onSelect }: Props) 
           );
           return (
             <li className={`sv-row sv-curow${sel ? ' on' : ''}`} key={l.id}>
-              {l.role === 'plane'
-                ? <span className="sv-cuwrap">{body}</span>
-                : (
-                  <button type="button" className="sv-cuwrap" aria-pressed={sel} aria-label={`Calculate on ${l.name}`} onClick={() => onSelect(l.id)}>
-                    {body}
-                  </button>
-                )}
+              <button type="button" className="sv-cuwrap" aria-pressed={sel} aria-label={`Calculate on ${l.name}`} onClick={() => onSelect(l.id)}>
+                {body}
+              </button>
             </li>
           );
         })}

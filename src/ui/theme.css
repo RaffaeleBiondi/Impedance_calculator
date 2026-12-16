@@ -239,7 +239,7 @@ details.adv > summary { font-size: 14px; color: var(--muted); }
 .stacktable { min-width: 0; }
 .stackvis { min-width: 0; }
 @media (min-width: 901px) { .stackvis { position: sticky; top: 12px; } }
-.sv { list-style: none; margin: 0; padding: 0; }
+.sv { list-style: none; margin: 0; padding: 3px; } /* room for the selected outline (2px + 1px offset) on the outer rows and the left edge */
 .sv-row, .sv-cuwrap { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; align-items: center; }
 .sv-curow { display: block; }
 .sv-cuwrap { width: 100%; padding: 0; border: 0; border-radius: 0; background: none; text-align: left; justify-content: stretch; font-size: inherit; }
@@ -256,7 +256,10 @@ details.adv > summary { font-size: 14px; color: var(--muted); }
 .sv-cu.sv-signal { background: repeating-linear-gradient(90deg, var(--cu) 0 14px, var(--xs-diel-a) 14px 22px); }
 .sv-cu.sv-mixed { background: repeating-linear-gradient(90deg, var(--cu) 0 26px, var(--xs-diel-a) 26px 32px); }
 button.sv-cuwrap:hover .sv-bar { outline: 2px solid var(--accent); outline-offset: -2px; }
-.sv-row.on .sv-bar { outline: 2px solid var(--ink); outline-offset: 0; }
+/* The selected row (and a hovered one) is drawn above every other row, so its outline is never covered. The outline
+   sits 1px off the bar with a panel-coloured halo in the gap, so it reads on any copper or dielectric colour. */
+.sv-curow:hover, .sv-row.on { position: relative; z-index: 1; }
+.sv-row.on .sv-bar { outline: 2px solid var(--ink); outline-offset: 1px; box-shadow: 0 0 0 1px var(--panel); }
 .sv-tag { display: inline-block; font-size: 10.5px; font-weight: 600; padding: 0 6px; border-radius: 999px; background: var(--sel); color: var(--ink); margin-left: 4px; }
 .sv-tag.sel { background: var(--accent-strong); color: var(--accent-ink); }
 .sv-total { margin-top: 6px; }
