@@ -53,8 +53,25 @@ export function Results({ result, line, calc, unit, names, freqGHz, diagram = tr
     items.push(['εeff odd', fmt(r.eodd, 2)], ['tpd', `${fmt(r.tpdOdd, 2)} ps/mm`]);
     if (!oddOnly) items.push(['Coupling', fmt(r.kb, 3)]);
   }
+  const condNotes: string[] = [];
   if (result?.ok && result.lossDbPerM != null) {
-    items.push([`Loss @ ${+(freqGHz ?? calc.freqGHz).toFixed(3)} GHz`, `${fmt(result.lossDbPerM, 2)} dB/m · ${fmt(result.lossDbPerM * IN_PER_M, 3)} dB/in`]);
+    const f = +(freqGHz ?? calc.freqGHz).toFixed(3);
+    const dbm = (v: number) => `${fmt(v, 2)} dB/m · ${fmt(v * IN_PER_M, 3)} dB/in`;
+    const cond = result.cond;
+    items.push([cond ? `Dielectric loss @ ${f} GHz` : `Loss @ ${f} GHz`, dbm(result.lossDbPerM)]);
+    if (cond) {
+      const per = diff ? ' per trace' : '';
+      const total = result.lossDbPerM + cond.lossDbPerM;
+      items.push([`Conductor loss @ ${f} GHz`, dbm(cond.lossDbPerM)], [`Total loss @ ${f} GHz`, `${fmt(total, 2)} dB/m`],
+        [`R(${f} GHz)${per}`, `${fmt(cond.rOhmPerM, 2)} Ω/m`], [`Rdc${per}`, `${fmt(cond.rdcOhmPerM, 2)} Ω/m`]);
+      if (calc.L1 != null) {
+        const m = calc.L1 / 1000;
+        items.push(['Loss over L1', `${fmt(total * m, 3)} dB`],
+          ['R over L1', `${fmt(cond.rOhmPerM * m, 3)} Ω · Rdc ${fmt(cond.rdcOhmPerM * m, 3)} Ω`]);
+      }
+      if (cond.method === 'dc') condNotes.push('Skin depth ≥ T/2: conductor loss from DC resistance only');
+      condNotes.push(...cond.notes);
+    }
   }
   if (result?.ok && Number.isFinite(tpd) && calc.L1 != null) {
     items.push(['Delay', `${fmt(delayPs(tpd, calc.L1), 1)} ps`]);
@@ -69,6 +86,7 @@ export function Results({ result, line, calc, unit, names, freqGHz, diagram = tr
 
   const xs = result?.ok ? result.xs : null;
   const geom = { W: line.W, S: diff ? line.S : undefined, G: line.G ?? null, Wtop: result?.ok ? result.wtop : undefined };
+  const notes = xs ? [...new Set([...xs.notes, ...condNotes])] : [];
   const refNames = { above: names.above, below: names.below };
 
   const tgt = +calc.target.toFixed(2);
@@ -124,10 +142,10 @@ export function Results({ result, line, calc, unit, names, freqGHz, diagram = tr
               <p className="geo">{geometryLine(xs, refNames, unit, false)}</p>
             </details>
           )}
-          {xs.notes.length > 0 && (
+          {notes.length > 0 && (
             <details className="more">
-              <summary>Assumptions ({xs.notes.length})</summary>
-              <ul className="hint">{xs.notes.map((n) => <li key={n}>{n}</li>)}</ul>
+              <summary>Assumptions ({notes.length})</summary>
+              <ul className="hint">{notes.map((n) => <li key={n}>{n}</li>)}</ul>
             </details>
           )}
         </>

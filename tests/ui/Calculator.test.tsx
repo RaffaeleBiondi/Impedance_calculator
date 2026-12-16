@@ -44,6 +44,7 @@ describe('Calculator', () => {
     expect(j.req.sel).toEqual({ layerId: 'cu5', refAbove: 'cu4', refBelow: 'cu6' });
     expect(j.req.line).toEqual({ type: 'se', W: 0.135, S: undefined, G: null, etch: false });
     expect(j.req.q).toBe(2);
+    expect(j.req.conductor).toBe(true);
   });
 
   it('supersedes a stale job: rapid edits run once, and the in-flight job is cancelled', () => {

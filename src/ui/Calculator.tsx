@@ -29,8 +29,11 @@ export const ROUND_STEP: Record<Unit, number> = { mm: 0.005, um: 0.005, mil: 0.0
 /** The calculator's AnalyzeRequest (S only for pairs, G only with coplanar GND). */
 export function buildRequest(s: AppState): AnalyzeRequest {
   const c = s.calc;
-  return buildReq(s, { layerId: c.layerId, refAbove: c.refAbove, refBelow: c.refBelow },
-    { type: c.type, W: c.W, S: c.S, G: c.cpw ? c.G : null });
+  return {
+    ...buildReq(s, { layerId: c.layerId, refAbove: c.refAbove, refBelow: c.refBelow },
+      { type: c.type, W: c.W, S: c.S, G: c.cpw ? c.G : null }),
+    conductor: true,
+  };
 }
 
 type Line = { W: number; S?: number; G?: number | null };

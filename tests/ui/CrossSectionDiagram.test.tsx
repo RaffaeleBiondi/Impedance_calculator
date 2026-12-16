@@ -113,5 +113,22 @@ describe('CrossSectionDiagram, flex coverlay', () => {
     const y = (g: Element) => Number(g.querySelector('rect')!.getAttribute('y'));
     expect(y(film)).toBeGreaterThan(y(glue)); // film is drawn below the trace row
   });
-});
 
+  it('classifies by position, not material name: an inner core named like the coverlay film stays a plain dielectric', () => {
+    const s0 = reducer(defaultAppState(), { type: 'addCoverlay', side: 'top' }).state.stackup;
+    const s: Stackup = {
+      ...s0,
+      layers: s0.layers.map((l, i) => (l.kind === 'dielectric' && (i === 0 || i === 3) ? { ...l, material: 'Polyimide' } : l)),
+    };
+    expect(s.layers[3].kind).toBe('dielectric'); // the core under cu0
+    const r = buildCrossSection(s, { layerId: 'cu0', refAbove: null, refBelow: 'cu1' });
+    if (!r.ok) throw new Error(r.error);
+    const { container } = render(<CrossSectionDiagram xs={r.xs} line={{ W: 0.135 }} names={{ above: null, below: 'In1.Cu' }} unit="mm" stackup={s} layerId="cu0" />);
+    const films = [...container.querySelectorAll('g.xs-film')];
+    expect(films).toHaveLength(1);
+    expect(films[0].textContent).toMatch(/Polyimide · 0\.013 mm/);
+    const plain = [...container.querySelectorAll('g.xs-svg g, svg > g')].filter((g) => /^Polyimide/.test(g.textContent ?? '') && !g.classList.contains('xs-film'));
+    expect(plain.length).toBeGreaterThanOrEqual(1);
+    expect(plain.every((g) => !g.classList.contains('xs-glue'))).toBe(true);
+  });
+});

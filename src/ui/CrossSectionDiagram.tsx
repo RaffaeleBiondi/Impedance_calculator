@@ -13,29 +13,32 @@ export type Row =
   | { kind: 'plane'; name: string }
   | { kind: 'air'; open: boolean } // open: an inner/base side with no reference
   | { kind: 'mask'; t: number; er: number } // flat mask on an open board surface
-  | { kind: 'slab'; label: string; t: number; er: number; cut: boolean }
+  | { kind: 'slab'; label: string; t: number; er: number; cut: boolean; flex?: FlexRole }
   | { kind: 'trace'; T: number }
   | { kind: 'more'; n: number; t: number }; // several slabs of an open side, summarised
+
+/** Coverlay film (outside the outermost copper) or copper-embedding adhesive. */
+export type FlexRole = 'film' | 'glue';
 
 export interface RefNames { above: string | null; below: string | null }
 
 /** Bands of the cross-section in physical (stackup) order, top first. */
-export function stackRows(xs: CrossSection, names: RefNames): Row[] {
+export function stackRows(xs: CrossSection, names: RefNames, roles?: SlabRoles): Row[] {
   const baseName = xs.flipped ? names.above : names.below;
   const coverName = xs.flipped ? names.below : names.above;
-  const slab = (s: CrossSection['base'][number]): Row =>
-    ({ kind: 'slab', label: s.label, t: s.t, er: s.er, cut: /\(cut out\)$/.test(s.label) });
+  const slab = (s: CrossSection['base'][number], flex?: FlexRole | null): Row =>
+    ({ kind: 'slab', label: s.label, t: s.t, er: s.er, cut: /\(cut out\)$/.test(s.label), ...(flex ? { flex } : {}) });
   const up: Row[] = []; // away from the base
   if (xs.baseRef) up.push({ kind: 'plane', name: baseName ?? 'plane' });
   else {
     up.push({ kind: 'air', open: true });
     if (xs.baseOpenMask) up.push({ kind: 'mask', t: xs.baseOpenMask.t, er: xs.baseOpenMask.er });
   }
-  for (let k = xs.base.length - 1; k >= 0; k--) up.push(slab(xs.base[k]));
+  for (let k = xs.base.length - 1; k >= 0; k--) up.push(slab(xs.base[k], roles?.base[k]));
   up.push({ kind: 'trace', T: xs.T });
   if (xs.outer) up.push({ kind: 'air', open: false });
   else {
-    for (const c of xs.cover) up.push(slab(c));
+    xs.cover.forEach((c, k) => up.push(slab(c, roles?.cover[k])));
     if (xs.coverRef) up.push({ kind: 'plane', name: coverName ?? 'plane' });
     else {
       if (xs.coverOpenMask) up.push({ kind: 'mask', t: xs.coverOpenMask.t, er: xs.coverOpenMask.er });
@@ -103,24 +106,60 @@ function rowHeight(r: Row): number {
 const S = (v: string) => ({ fill: `var(${v})` });
 
 /** Flex material roles, taken from the stackup: coverlay film (outside the outer copper) and adhesives that embed copper. */
-export interface FlexInfo { film: Set<string>; glue: Set<string>; fill: { kind: 'glue' | 'film'; name: string } | null }
+export interface FlexInfo { film: Set<string>; glue: Set<string>; fill: { kind: FlexRole; name: string } | null }
 
 export function flexInfo(s: Stackup, layerId: string, flipped: boolean): FlexInfo {
   const L = s.layers;
-  const cu = L.flatMap((l, i) => (l.kind === 'copper' ? [i] : []));
-  const first = cu[0] ?? -1, last = cu[cu.length - 1] ?? L.length;
+  const role = (i: number) => flexRole(L, i);
   const film = new Set<string>(), glue = new Set<string>();
   L.forEach((l, i) => {
-    if (l.kind !== 'dielectric') return;
-    if (l.embeds) glue.add(l.material);
-    else if (i < first || i > last) film.add(l.material);
+    const r = role(i);
+    if (r === 'glue') glue.add((l as { material: string }).material);
+    else if (r === 'film') film.add((l as { material: string }).material);
   });
   // The dielectric that fills the trace row is the cover-side neighbour (above when the base is below).
   const i = L.findIndex((l) => l.id === layerId);
-  const n = i >= 0 ? L[flipped ? i + 1 : i - 1] : undefined;
-  const fill = n && n.kind === 'dielectric' && (n.embeds || film.has(n.material))
-    ? { kind: n.embeds ? 'glue' as const : 'film' as const, name: n.material } : null;
+  const j = i >= 0 ? (flipped ? i + 1 : i - 1) : -1;
+  const n = j >= 0 ? L[j] : undefined;
+  const r = j >= 0 ? role(j) : null;
+  const fill = n && n.kind === 'dielectric' && r ? { kind: r, name: n.material } : null;
   return { film, glue, fill };
+}
+
+/** Role of layer i by position and flag (not by material name): adhesive = embeds, film = dielectric outside the outermost copper. */
+function flexRole(L: Stackup['layers'], i: number): FlexRole | null {
+  const l = L[i];
+  if (!l || l.kind !== 'dielectric') return null;
+  if (l.embeds) return 'glue';
+  const cu = L.flatMap((x, k) => (x.kind === 'copper' ? [k] : []));
+  const first = cu[0] ?? -1, last = cu[cu.length - 1] ?? L.length;
+  return i < first || i > last ? 'film' : null;
+}
+
+export interface SlabRoles { base: (FlexRole | null)[]; cover: (FlexRole | null)[] }
+
+/**
+ * Maps each slab of the cross-section back to its stackup layer (the walk of buildCrossSection: slabs are the
+ * layers outward from the trace, minus embedded adhesive that vanished) and returns its flex role.
+ */
+export function slabRoles(s: Stackup, layerId: string, xs: CrossSection): SlabRoles {
+  const L = s.layers;
+  const i = L.findIndex((l) => l.id === layerId);
+  const side = (slabs: CrossSection['base'], dir: -1 | 1): (FlexRole | null)[] => {
+    const out: (FlexRole | null)[] = [];
+    let k = 0;
+    for (let j = i + dir; i >= 0 && j >= 0 && j < L.length && k < slabs.length; j += dir) {
+      const l = L[j];
+      const label = l.kind === 'dielectric' ? l.material : `${l.name} (cut out)`;
+      if (slabs[k].label !== label) continue; // dropped layer (no adhesive left over the trace)
+      out.push(flexRole(L, j));
+      k++;
+    }
+    while (out.length < slabs.length) out.push(null);
+    return out;
+  };
+  const baseDir: -1 | 1 = xs.flipped ? -1 : 1;
+  return { base: side(xs.base, baseDir), cover: side(xs.cover, (baseDir === 1 ? -1 : 1)) };
 }
 
 interface Props {
@@ -138,13 +177,14 @@ export function CrossSectionDiagram({ xs, line, names, unit, stackup, layerId }:
   const cpw = line.G != null && line.G > 0;
   const title = topologyLabel(xs.topology, diff, cpw);
   const flex = useMemo(() => (stackup && layerId ? flexInfo(stackup, layerId, xs.flipped) : null), [stackup, layerId, xs.flipped]);
+  const roles = useMemo(() => (stackup && layerId ? slabRoles(stackup, layerId, xs) : undefined), [stackup, layerId, xs]);
   const VW = measured > 0 ? Math.max(300, Math.min(900, measured)) : VW0;
 
   const svg = useMemo(() => {
     const narrow = VW < 480;
     const HALF = narrow ? Math.round((VW - 96) / 2) : Math.min(260, Math.round((VW - 248) / 2));
     const CX = VW - HALF - 4;
-    const rows = compactRows(stackRows(xs, names));
+    const rows = compactRows(stackRows(xs, names, roles));
     const tops: number[] = [];
     let y = 4;
     for (const r of rows) { tops.push(y); y += rowHeight(r); }
@@ -191,9 +231,6 @@ export function CrossSectionDiagram({ xs, line, names, unit, stackup, layerId }:
       )
       : <text x={LX} y={y0 + h / 2} dominantBaseline="central" className={cls}>{`${head} · ${rest}`}</text>);
 
-    const flexOf = (name: string): 'glue' | 'film' | null =>
-      (flex?.glue.has(name) ? 'glue' : flex?.film.has(name) ? 'film' : null);
-
     let tone = 0;
     return (
       <svg viewBox={`0 0 ${VW} ${VH}`} width="100%" role="img" aria-label={`${title} cross-section`} className="xs-svg">
@@ -230,7 +267,7 @@ export function CrossSectionDiagram({ xs, line, names, unit, stackup, layerId }:
                 </g>
               );
             case 'slab': {
-              const f = flexOf(r.label);
+              const f = r.flex ?? null;
               const t = f === 'film' ? '--xs-film' : f === 'glue' ? '--xs-glue' : tone++ % 2 ? '--xs-diel-b' : '--xs-diel-a';
               return (
                 <g key={k} className={f ? `xs-${f}` : undefined}>
@@ -278,7 +315,7 @@ export function CrossSectionDiagram({ xs, line, names, unit, stackup, layerId }:
     );
     // theme: CSS variables re-resolve on their own, but redraw on theme change as the owner asked
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [xs, line.W, line.S, line.G, line.Wtop, names.above, names.below, unit, diff, cpw, title, theme, VW, flex, hatch]);
+  }, [xs, line.W, line.S, line.G, line.Wtop, names.above, names.below, unit, diff, cpw, title, theme, VW, flex, roles, hatch]);
 
   return (
     <figure className="xsdiag" aria-label="Cross-section">
