@@ -13,6 +13,23 @@ const base = () => {
 };
 
 describe('reducer', () => {
+  it('addCoverlay puts film + embedding adhesive outside the outer copper and zeroes that mask', () => {
+    const s = base();
+    const top = reducer(s, { type: 'addCoverlay', side: 'top' }).state;
+    const [f, g] = top.stackup.layers;
+    expect(f).toMatchObject({ kind: 'dielectric', t: 0.0125, er: 3.3 });
+    expect(g).toMatchObject({ kind: 'dielectric', t: 0.015, er: 3.5, embeds: true });
+    expect(top.stackup.maskTop.t).toBe(0);
+    expect(top.stackup.maskBottom.t).toBe(s.stackup.maskBottom.t);
+    const both = reducer(top, { type: 'addCoverlay', side: 'bottom' }).state;
+    const L = both.stackup.layers;
+    expect(L[L.length - 1]).toMatchObject({ kind: 'dielectric', t: 0.0125 });
+    expect(L[L.length - 2]).toMatchObject({ kind: 'dielectric', embeds: true });
+    expect(new Set(L.map((l) => l.id)).size).toBe(L.length);
+    const r = buildCrossSection(both.stackup, { layerId: 'cu0', refAbove: null, refBelow: 'cu1' });
+    expect(r.ok && r.xs.topology).toBe('embedded-microstrip');
+  });
+
   it('removeLayer of the selected layer moves selection, resets refs, returns a notice', () => {
     const s = base();
     const r = reducer(s, { type: 'removeLayer', id: 'cu5' });

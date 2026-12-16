@@ -52,6 +52,9 @@ export function checkStackup(v: unknown): Res {
         if (l.type !== 'core' && l.type !== 'prepreg') {
           errors.push(`Dielectric layer "${id}": type must be core or prepreg`);
         }
+        if (l.embeds !== undefined && typeof l.embeds !== 'boolean') {
+          errors.push(`Dielectric layer "${id}": embeds must be true or false`);
+        }
       }
     });
     if (!isEtch((et as { rule: unknown }).rule)) errors.push('Stackup etch rule needs by fraction|factor and a value > 0');

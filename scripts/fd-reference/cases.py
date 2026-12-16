@@ -5,6 +5,7 @@
 #   emb  <n> W H Hc er [box]     embedded microstrip (box width x 2/3 height)
 #   cpwf <n> W G h er [box]      CPW, no backside metal (square box)
 #   cpwg <n> W G h er [box]      conductor-backed CPW (square box)
+#   cov  <n> W H er c1 er1 c2 er2 [box]  microstrip under a two-layer cover (coverlay: adhesive c1, film c2), then air
 # Prints Z (ohm) and eeff for the grid; extrapolate in d yourself (see docs/validation.md).
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -34,3 +35,10 @@ if which == 'emb':
     eps = lambda X, Y: np.where(Y < H + Hc, er, 1.0)
     def c(X, Y): yield near(Y, H, d) & (np.abs(X - xm) <= W / 2 + 1e-9), 1.0
     run('emb W%g H%g Hc%g' % (W, H, Hc), nx, ny, d, eps, [c], [1])
+if which == 'cov':
+    W, H, er, c1, er1, c2, er2 = [float(v) for v in sys.argv[3:10]]; d = 0.01 / n * 2
+    Wd = float(sys.argv[10]) if len(sys.argv) > 10 else 3.0; Ht = Wd * 2 / 3
+    nx = int(round(Wd / d)) + 1; ny = int(round(Ht / d)) + 1; xm = Wd / 2
+    eps = lambda X, Y: np.where(Y < H, er, np.where(Y < H + c1, er1, np.where(Y < H + c1 + c2, er2, 1.0)))
+    def c(X, Y): yield near(Y, H, d) & (np.abs(X - xm) <= W / 2 + 1e-9), 1.0
+    run('cov W%g H%g c1 %g/%g c2 %g/%g box%g' % (W, H, c1, er1, c2, er2, Wd), nx, ny, d, eps, [c], [1])

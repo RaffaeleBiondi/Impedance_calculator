@@ -12,6 +12,8 @@ export type Action =
   | { type: 'replaceStackup'; stackup: Stackup }
   | { type: 'renameStackup'; name: string }
   | { type: 'addLayer'; after: string; kind: 'copper' | 'dielectric' }
+  /** Flex coverlay (film + embedding adhesive) outside the outer copper; the mask on that side is set to 0. */
+  | { type: 'addCoverlay'; side: 'top' | 'bottom' }
   | { type: 'removeLayer'; id: string }
   | { type: 'moveLayer'; id: string; dir: 'up' | 'down' }
   | { type: 'updateLayer'; id: string; patch: Partial<CopperLayer> | Partial<DielectricLayer> }
@@ -151,6 +153,27 @@ export function reducer(state: AppState, a: Action): Result {
       });
       const st = withStackup(state, { ...state.stackup, layers: fixed });
       return { state: { ...st, tableLayers: state.tableLayers } };
+    }
+
+    case 'addCoverlay': {
+      const L = state.stackup.layers;
+      const film: DielectricLayer = {
+        kind: 'dielectric', id: freshId(L, 'd'), material: 'Coverlay PI film', type: 'core',
+        t: 0.0125, er: 3.3, tand: 0.01,
+      };
+      const glue: DielectricLayer = {
+        kind: 'dielectric', id: freshId([...L, film], 'd'), material: 'Coverlay adhesive', type: 'prepreg',
+        t: 0.015, er: 3.5, tand: 0.01, embeds: true,
+      };
+      const top = a.side === 'top';
+      const layers = top ? [film, glue, ...L] : [...L, glue, film];
+      const key = top ? 'maskTop' : 'maskBottom';
+      const stackup = { ...state.stackup, layers, [key]: { ...state.stackup[key], t: 0 } };
+      return {
+        state: { ...state, stackup },
+        notice: `Added a ${a.side} coverlay (PI 12.5 µm + adhesive 15 µm, nominal εr 3.3 / 3.5, tanδ 0.01 placeholder: `
+          + `enter your fab's values); the ${a.side} solder mask was set to 0.`,
+      };
     }
 
     case 'removeLayer': {

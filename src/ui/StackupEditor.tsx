@@ -83,7 +83,7 @@ export function StackupEditor({ onImportKicad }: { onImportKicad?: () => void } 
       <div className="tablewrap">
         <table className="layers">
           <thead>
-            <tr><th>Layer</th><th>Role / type</th><th>Thickness ({unit === 'um' ? 'µm' : unit})</th><th>Material</th><th>&epsilon;r</th><th>tan&delta;</th><th /></tr>
+            <tr><th>Layer</th><th>Role / type</th><th>Thickness ({unit === 'um' ? 'µm' : unit})</th><th>Material</th><th>&epsilon;r</th><th>tan&delta;</th><th title="Flex adhesive / bonding sheet: thickness is nominal and the signal copper sinks into it">Embeds Cu</th><th /></tr>
           </thead>
           <tbody>
             {L.map((l, i) => (
@@ -103,7 +103,11 @@ export function StackupEditor({ onImportKicad }: { onImportKicad?: () => void } 
           </tbody>
         </table>
       </div>
-      <p className="hint">Click a copper layer to calculate on it.</p>
+      <div className="row wrap">
+        <button type="button" onClick={() => dispatch({ type: 'addCoverlay', side: 'top' })}>+ Top coverlay</button>
+        <button type="button" onClick={() => dispatch({ type: 'addCoverlay', side: 'bottom' })}>+ Bottom coverlay</button>
+      </div>
+      <p className="hint">Click a copper layer to calculate on it. Flex: coverlay (PI or PET film + adhesive) goes outside the outer copper; tick &ldquo;Embeds Cu&rdquo; on adhesives and bonding sheets whose thickness is nominal.</p>
 
       {errors.length > 0 && (
         <ul className="issues" role="alert">
@@ -196,7 +200,7 @@ function CopperRow({ l, unit, selected }: { l: CopperLayer; unit: Unit; selected
         </select>
       </td>
       <td><LenInput valueMm={l.t} unit={unit} aria-label={`Thickness of ${l.id}`} onChangeMm={(t) => dispatch({ type: 'updateLayer', id: l.id, patch: { t } })} /></td>
-      <td colSpan={3} className="cuopts">
+      <td colSpan={4} className="cuopts">
         <label className="inl">Etched on
           <select aria-label={`Base of ${l.id}`} value={l.base ?? 'auto'} onChange={(e) => dispatch({ type: 'updateLayer', id: l.id, patch: { base: e.target.value as 'auto' | 'above' | 'below' } })}>
             <option value="auto">auto</option><option value="above">dielectric above</option><option value="below">dielectric below</option>
@@ -233,6 +237,8 @@ function DielectricRow({ l, unit }: { l: DielectricLayer; unit: Unit }) {
       </td>
       <td><NumInput value={l.er} aria-label={`er of ${l.id}`} onChange={(er) => dispatch({ type: 'updateLayer', id: l.id, patch: { er } })} /></td>
       <td><NumInput value={l.tand} aria-label={`tand of ${l.id}`} onChange={(tand) => dispatch({ type: 'updateLayer', id: l.id, patch: { tand } })} /></td>
+      <td><input type="checkbox" checked={!!l.embeds} aria-label={`${l.id} embeds copper`}
+        onChange={(e) => dispatch({ type: 'updateLayer', id: l.id, patch: { embeds: e.target.checked || undefined } })} /></td>
     </>
   );
 }

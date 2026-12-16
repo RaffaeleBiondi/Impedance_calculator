@@ -1,4 +1,5 @@
 import type { CopperLayer, DielectricLayer, Mask, Stackup } from './stackup';
+import { copperSpan } from './stackup';
 
 export interface Slab { t: number; er: number; tand: number; label: string }
 export type Topology =
@@ -13,7 +14,7 @@ export interface CrossSection {
   base: Slab[]; // index 0 touches the trace base, outward
   cover: Slab[]; // index 0 sits on top of the trace layer, outward (inner traces only)
   fill: { er: number; tand: number } | null; // inner: cover-side dielectric; outer: null
-  outer: boolean; // trace on a board surface: conformal mask + air on the cover side
+  outer: boolean; // bare trace on a board surface: conformal mask + air on the cover side (false under a coverlay)
   coverMask: Mask | null; // conformal mask when outer
   baseRef: boolean; coverRef: boolean; // plane at the far end of base / cover
   baseOpenMask: Mask | null; coverOpenMask: Mask | null; // flat mask at the board surface when a side is open
@@ -80,11 +81,14 @@ export function buildCrossSection(
 
   const dielAbove = i > 0 && L[i - 1].kind === 'dielectric' ? (L[i - 1] as DielectricLayer) : null;
   const dielBelow = i < L.length - 1 && L[i + 1].kind === 'dielectric' ? (L[i + 1] as DielectricLayer) : null;
-  const outer = i === 0 || i === L.length - 1;
+  const span = copperSpan(s);
+  const outerCu = i === span.first || i === span.last; // outermost copper, bare or under a coverlay
+  const outer = i === 0 || i === L.length - 1; // bare: nothing outside it but mask and air
+  if (outerCu && !outer) notes.push(`${trace.name} is under a coverlay: covered (embedded) microstrip`);
 
-  // Orientation: which direction (-1 above, +1 below) is the base side.
+  // Orientation: which direction (-1 above, +1 below) is the base side. Outer copper sits on the board.
   let baseDir: -1 | 1;
-  if (outer) baseDir = i === 0 ? 1 : -1;
+  if (outerCu) baseDir = i === span.first ? 1 : -1;
   else if (trace.base === 'above') baseDir = -1;
   else if (trace.base === 'below') baseDir = 1;
   else {
@@ -104,13 +108,35 @@ export function buildCrossSection(
     return { er: pick.er, tand: pick.tand };
   };
 
+  // Thickness over the trace of a dielectric layer: a flex adhesive (embeds) loses the thickness of each
+  // adjacent signal copper (the trace layer included) that sinks into it; planes are solid and do not.
+  const effT = (j: number): number => {
+    const d = L[j] as DielectricLayer;
+    if (!d.embeds) return d.t;
+    let red = 0;
+    for (const k of [j - 1, j + 1]) {
+      const c = L[k];
+      if (c && c.kind === 'copper' && (k === i || c.role === 'signal')) red += c.t;
+    }
+    if (red <= 0) return d.t;
+    const t = d.t - red;
+    if (t <= EPS) {
+      warnings.push(`${d.material} (${(d.t * 1000).toFixed(1)} µm) is not thicker than the copper it embeds `
+        + `(${(red * 1000).toFixed(1)} µm): no adhesive left over the trace`);
+      return 0;
+    }
+    notes.push(`${d.material}: ${(d.t * 1000).toFixed(1)} µm nominal, ${(t * 1000).toFixed(1)} µm over the trace (embeds copper)`);
+    return t;
+  };
+
   const walk = (dir: -1 | 1, stop: number): Slab[] => {
     const out: Slab[] = [];
     for (let j = i + dir; j >= 0 && j < L.length; j += dir) {
       if (j === stop) break;
       const l = L[j];
       if (l.kind === 'dielectric') {
-        out.push({ t: l.t, er: l.er, tand: l.tand, label: l.material });
+        const t = effT(j);
+        if (t > 0) out.push({ t, er: l.er, tand: l.tand, label: l.material });
       } else {
         const f = fillOf(j, dir);
         out.push({ t: l.t, er: f.er, tand: f.tand, label: `${l.name} (cut out)` });
@@ -151,7 +177,7 @@ export function buildCrossSection(
     xs: {
       T: trace.t, base, cover, fill, outer, coverMask, baseRef, coverRef,
       baseOpenMask, coverOpenMask, flipped: baseDir === -1, topology,
-      notes: [...new Set(notes)], warnings,
+      notes: [...new Set(notes)], warnings: [...new Set(warnings)],
     },
   };
 }

@@ -9,6 +9,22 @@ describe('stackup JSON', () => {
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.stackup).toEqual(s);
   });
+  it('round-trips a flex stackup with coverlay and embeds', () => {
+    const s = exampleStackup();
+    s.layers = [
+      { kind: 'dielectric', id: 'cf', material: 'PI film', type: 'core', t: 0.0125, er: 3.3, tand: 0.01 },
+      { kind: 'dielectric', id: 'ca', material: 'adhesive', type: 'prepreg', t: 0.015, er: 3.5, tand: 0.01, embeds: true },
+      ...s.layers,
+    ];
+    const r = parseStackupJson(serializeStackup(s));
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.stackup).toEqual(s);
+  });
+  it('rejects a non-boolean embeds', () => {
+    const o = JSON.parse(serializeStackup(exampleStackup()));
+    o.layers.find((l: { kind: string }) => l.kind === 'dielectric').embeds = 'yes';
+    expect(parseStackupJson(JSON.stringify(o)).ok).toBe(false);
+  });
   it('rejects wrong schema', () => {
     const o = JSON.parse(serializeStackup(exampleStackup()));
     o.schema = 'nope@9';

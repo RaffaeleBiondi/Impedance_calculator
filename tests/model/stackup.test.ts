@@ -17,9 +17,16 @@ describe('validateStackup', () => {
     const r = validateStackup(mk([cu('a'), di('d', 0), cu('b')]));
     expect(r.some((m) => m.level === 'error' && m.layerId === 'd')).toBe(true);
   });
-  it('starting with dielectric -> error', () => {
-    const r = validateStackup(mk([di('d'), cu('a'), di('e'), cu('b')]));
+  it('dielectric outside the outer copper (flex coverlay) is valid', () => {
+    expect(validateStackup(mk([di('d'), cu('a'), di('e'), cu('b'), di('f')]))).toEqual([]);
+  });
+  it('a stackup with one copper layer is still an error', () => {
+    const r = validateStackup(mk([di('d'), cu('a'), di('e')]));
     expect(r.some((m) => m.level === 'error')).toBe(true);
+  });
+  it('embeds must be a boolean', () => {
+    const r = validateStackup(mk([cu('a'), { ...di('d'), embeds: 1 as unknown as boolean }, cu('b')]));
+    expect(r.some((m) => m.level === 'error' && m.layerId === 'd')).toBe(true);
   });
   it('consecutive dielectrics (sub-layers) are valid', () => {
     expect(validateStackup(mk([cu('a'), di('d1'), di('d2'), cu('b')]))).toEqual([]);
