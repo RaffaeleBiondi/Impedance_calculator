@@ -75,6 +75,16 @@ Each with embeds on (pressed) and off (nominal). Report W (mm, mil), flag W or g
 Rdc (Ω/m and over 370 mm), conductor loss at 0.6 and 3 GHz, dielectric loss with an assumed tanδ 0.01, total over 370 mm.
 Stackup JSONs go in `examples/stackups/` (importable with "Import JSON").
 
+Verification (part of the task, results in the report):
+1. Independent FD spot checks (scripts/fd-reference, venv above): at least one case each for (a), (b), (c), with T as in the stackup
+   (thick rectangular strip) or T 0 in both solver and FD if a thick strip is not resolvable; acceptance ≤ 0.5 %.
+2. Closed-form sanity column: IPC-2141A / Wadell asymmetric stripline for (a), microstrip/embedded microstrip for (b), (c);
+   deviation recorded, flag any case beyond 10 % for investigation.
+3. Mesh convergence per result: |rich(q=1) vs rich(q=2)| reported; flag > 0.3 %.
+4. Automated consistency assertions (script fails if violated): W(c) > W(a) for the same target; pressed W < nominal W
+   for (a); W grows with dielectric thickness across stackups sharing a structure; Rdc equals ρ/(W·T) by hand.
+5. Sensitivity for the recommended case: ΔZ for Dk ± 0.2 on every dielectric and for every dielectric thickness ± 10 %.
+
 ## Task 4: Show conductor loss in the new UI (after Tasks 1 and 2 are merged on the branch)
 `buildRequest` in `Calculator.tsx` sets `conductor: true` (Sweep and WidthTable keep it off).
 Results: conductor loss dB/m, R(f) and Rdc Ω/m, total loss (dielectric + conductor), and over length L1 when set; method/notes.
