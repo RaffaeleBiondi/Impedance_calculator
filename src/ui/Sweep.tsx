@@ -6,6 +6,7 @@ import { SweepChart, type SweepPoint } from './SweepChart';
 import { buildReq } from './reqs';
 import { displayText } from './synthText';
 import type { AnalyzeResult } from '../solver/engine';
+import { IconPlay, IconStop } from './icons';
 
 const zOf = (r: AnalyzeResult): number | null => (!r.ok ? null : r.kind === 'se' ? r.r.Z0 : r.r.Zdiff);
 
@@ -74,13 +75,11 @@ export function Sweep() {
   return (
     <div className="sweep">
       <h3>Sweep</h3>
-      <div className="row wrap">
-        <label>Parameter
-          <select value={param} aria-label="Sweep parameter" onChange={(e) => pick(e.target.value as 'W' | 'S')}>
-            <option value="W">W</option>
-            <option value="S" disabled={!gapOk}>Gap</option>
-          </select>
-        </label>
+      <div className="row wrap sweepctl">
+        <div className="seg" role="group" aria-label="Sweep parameter">
+          <button type="button" aria-pressed={param === 'W'} onClick={() => pick('W')}>W</button>
+          <button type="button" aria-pressed={param === 'S'} disabled={!gapOk} onClick={() => pick('S')}>Gap</button>
+        </div>
         <label>From <LenInput valueMm={from} unit={state.unit} onChangeMm={setFrom} aria-label="Sweep from" /></label>
         <label>To <LenInput valueMm={to} unit={state.unit} onChangeMm={setTo} aria-label="Sweep to" /></label>
         <label>N
@@ -88,11 +87,20 @@ export function Sweep() {
             onChange={(e) => setN(Number(e.target.value))} />
         </label>
         {running
-          ? <button type="button" onClick={cancel}>Cancel</button>
-          : <button type="button" onClick={run}>Run sweep</button>}
+          ? <button type="button" onClick={cancel}><IconStop />Cancel</button>
+          : <button type="button" className="primary" onClick={run}><IconPlay />Run sweep</button>}
         {running && prog && <progress value={prog[0]} max={prog[1]} aria-label="Sweep progress" />}
       </div>
       {err && <p className="hint warn" role="status">{err}</p>}
+      {pts.length === 0 && (
+        <div className="chartempty">
+          <svg viewBox="0 0 120 48" aria-hidden="true" focusable="false">
+            <rect x="4" y="16" width="112" height="12" className="ce-band" />
+            <path d="M6 40 C 30 36, 50 24, 70 20 S 104 10, 116 8" className="ce-line" />
+          </svg>
+          <span>{running ? 'Solving…' : `Z against ${param === 'W' ? 'W' : 'gap'}: run a sweep`}</span>
+        </div>
+      )}
       <SweepChart points={pts} target={c.target} tolPct={c.tol} fmin={c.fmin} unit={state.unit} xName={param === 'W' ? 'W' : 'Gap'} />
     </div>
   );

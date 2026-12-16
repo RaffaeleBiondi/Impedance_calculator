@@ -6,6 +6,7 @@ import { ToolsSlot } from './slots/ToolsSlot';
 import { AssumptionsSlot } from './slots/AssumptionsSlot';
 import { ImportDialog } from './ImportDialog';
 import { ThemeToggle } from './ThemeToggle';
+import { IconUpload } from './icons';
 import logo128 from '../assets/logo-header-128.png';
 import logo256 from '../assets/logo-header-256.png';
 import './theme.css';
@@ -21,7 +22,7 @@ function Shell() {
           <h1>LordOfTheOhms</h1>
           <p>PCB trace impedance calculator</p>
         </div>
-        <button type="button" onClick={() => setImporting(true)}>Import KiCad&hellip;</button>
+        <button type="button" className="ghost" onClick={() => setImporting(true)}><IconUpload />Import KiCad&hellip;</button>
         <ThemeToggle />
       </header>
       {notice && (
@@ -30,12 +31,12 @@ function Shell() {
           <button type="button" onClick={() => dispatch({ type: 'dismissNotice' })} aria-label="Dismiss">Dismiss</button>
         </div>
       )}
-      <main className="cols">
-        <StackupEditor onImportKicad={() => setImporting(true)} />
+      <main className="stack">
         <CalculatorSlot />
+        <StackupEditor onImportKicad={() => setImporting(true)} />
+        <ToolsSlot />
+        <AssumptionsSlot />
       </main>
-      <ToolsSlot />
-      <AssumptionsSlot />
       {importing && <ImportDialog onClose={() => setImporting(false)} />}
     </div>
   );

@@ -168,10 +168,42 @@
     "status": "not-validated"
   },
   {
+    "id": "V17a",
+    "test": "Coverlay limit: film and adhesive with εr 1 vs bare microstrip, no mask (T 0.018, H 0.1, εr 4.4, q 2)",
+    "reference": "limit (εr 1 cover equals no cover)",
+    "result": "+0.0013 % … +0.0025 %",
+    "acceptance": "≤ 0.1 %",
+    "status": "pass"
+  },
+  {
+    "id": "V17b",
+    "test": "Microstrip under a two-layer coverlay (adhesive + film, then air), T 0, q 2 (2 cases)",
+    "reference": "independent FD (no closed form covers two cover layers)",
+    "result": "Z0 +0.00 % … +0.03 %; εeff −0.07 % … −0.03 %",
+    "acceptance": "≤ 0.5 % (FD uncertainty ±0.2 %)",
+    "status": "pass"
+  },
+  {
+    "id": "V18a",
+    "test": "Stripline conductor loss at 1 GHz: homogeneous εr 4, b 0.4, T 0.035, W 0.1 / 0.2 / 0.4, smooth copper, q 2",
+    "reference": "Pozar, Microwave Engineering, stripline α_c from Wheeler's incremental inductance rule (formula not confirmed against the book; no accuracy stated)",
+    "result": "total loss −0.71 % … +5.36 %; skin-effect term alone −0.94 % … +4.80 %",
+    "acceptance": "pass within ±5 %; otherwise deviation recorded (band ≤ 10 %) with the solver's ΔL backed by the FD of V18b",
+    "status": "deviation-recorded"
+  },
+  {
+    "id": "V18b",
+    "test": "Conductor loss, recession path: ΔL of a thick-strip stripline and a bare microstrip, walls receded by 0.005 mm, q 2 (2 cases)",
+    "reference": "independent FD (thick rectangular strip; same box for both solves)",
+    "result": "ΔL −0.02 % … +0.06 %",
+    "acceptance": "≤ 1 % on ΔL (FD uncertainty ±0.2 %)",
+    "status": "pass"
+  },
+  {
     "id": "V16",
     "test": "Model and IO: stackup validation, reference defaults, orientation, slabs, etch, units, JSON, URL hash, KiCad import, CSV",
     "reference": "— (unit tests, tests/model and tests/io)",
-    "result": "113 / 113 tests pass (9 files)",
+    "result": "142 / 142 tests pass (10 files)",
     "acceptance": "unit tests",
     "status": "pass"
   }

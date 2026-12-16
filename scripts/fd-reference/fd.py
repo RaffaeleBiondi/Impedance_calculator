@@ -1,7 +1,8 @@
 import numpy as np, scipy.sparse as sp, scipy.sparse.linalg as spl, sys
 ETA=376.730313
-def solve(nx, ny, d, epsfn, cond):
+def solve(nx, ny, d, epsfn, cond, free_left=False):
     # nodes (i,j), x=i*d, y=j*d; cells eps at centres
+    # free_left: the x = 0 edge is a symmetry wall (natural Neumann: its nodes stay free, half control volumes)
     xc=(np.arange(nx-1)+0.5)*d; yc=(np.arange(ny-1)+0.5)*d
     X,Y=np.meshgrid(xc,yc,indexing='ij'); E=epsfn(X,Y)
     idx=np.arange(nx*ny).reshape(nx,ny)
@@ -16,7 +17,8 @@ def solve(nx, ny, d, epsfn, cond):
     N=nx*ny
     L=sp.coo_matrix((np.concatenate([w,w,-w,-w]),(np.concatenate([a,b,a,b]),np.concatenate([a,b,b,a]))),shape=(N,N)).tocsr()
     fixed=np.zeros(N,bool); val=np.zeros(N)
-    B=np.zeros((nx,ny),bool); B[0,:]=B[-1,:]=B[:,0]=B[:,-1]=True
+    B=np.zeros((nx,ny),bool); B[-1,:]=B[:,0]=B[:,-1]=True
+    if not free_left: B[0,:]=True
     fixed[idx[B]]=True
     xs=np.arange(nx)*d; ys=np.arange(ny)*d
     XN,YN=np.meshgrid(xs,ys,indexing='ij')

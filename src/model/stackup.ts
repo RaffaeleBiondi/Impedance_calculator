@@ -8,6 +8,14 @@ export interface CopperLayer {
 export interface DielectricLayer {
   kind: 'dielectric'; id: string; material: string; type: 'core' | 'prepreg';
   t: number; er: number; tand: number; materialId?: string;
+  /**
+   * Flex adhesive / bonding sheet / pure gum: `t` is the nominal (unpressed) thickness and the layer flows
+   * into the gaps of the neighbouring signal copper. Over a trace the layer is `t` minus the thickness of each
+   * adjacent signal copper, clamped at 0. The trace itself counts only for the layer on its cover side (it is
+   * etched on its base and sinks into the other side), once. Plane and mixed copper is treated as solid and
+   * does not sink into it. Default false: `t` is the finished distance (rigid prepreg).
+   */
+  embeds?: boolean;
 }
 export interface Mask { t: number; er: number; tand: number }
 export interface Stackup {
@@ -29,8 +37,7 @@ export function validateStackup(s: Stackup): StackupIssue[] {
   const err = (msg: string, layerId?: string) => out.push({ level: 'error', msg, layerId });
   const L = s.layers;
   if (L.length === 0) { err('Stackup has no layers'); return out; }
-  if (L[0].kind !== 'copper') err('Stackup must start with a copper layer', L[0].id);
-  if (L[L.length - 1].kind !== 'copper') err('Stackup must end with a copper layer', L[L.length - 1].id);
+  // Dielectric layers outside the outer copper are allowed: flex coverlay (PI or PET film plus its adhesive).
   const ids = new Set<string>();
   for (let i = 0; i < L.length; i++) {
     const l = L[i];
@@ -45,6 +52,7 @@ export function validateStackup(s: Stackup): StackupIssue[] {
       if (!Number.isFinite(l.t) || l.t <= 0) err('Dielectric thickness must be a finite number > 0', l.id);
       if (!Number.isFinite(l.er) || l.er < 1) err('Dielectric er must be a finite number >= 1', l.id);
       if (!Number.isFinite(l.tand) || l.tand < 0) err('Dielectric tand must be a finite number >= 0', l.id);
+      if (l.embeds !== undefined && typeof l.embeds !== 'boolean') err('Dielectric "embeds" must be true or false', l.id);
     }
   }
   if (coppers(s).length < 2) err('At least two copper layers are required');
@@ -78,4 +86,19 @@ export function etchReduction(s: Stackup, layerId: string): number {
   if (!l || l.kind !== 'copper') throw new Error(`Not a copper layer: ${layerId}`);
   const rule = l.etchOverride ?? s.etch.rule;
   return rule.by === 'fraction' ? rule.value * l.t : (2 * l.t) / rule.value;
+}
+
+/** Index of the first and last copper layer (-1 when there is none). */
+export function copperSpan(s: Stackup): { first: number; last: number } {
+  let first = -1, last = -1;
+  s.layers.forEach((l, i) => { if (l.kind === 'copper') { if (first < 0) first = i; last = i; } });
+  return { first, last };
+}
+
+/** Dielectric layers above the first copper (top coverlay) and below the last copper (bottom coverlay). */
+export function coverlays(s: Stackup): { top: DielectricLayer[]; bottom: DielectricLayer[] } {
+  const { first, last } = copperSpan(s);
+  const d = (l: CopperLayer | DielectricLayer): l is DielectricLayer => l.kind === 'dielectric';
+  if (first < 0) return { top: [], bottom: [] };
+  return { top: s.layers.slice(0, first).filter(d), bottom: s.layers.slice(last + 1).filter(d) };
 }

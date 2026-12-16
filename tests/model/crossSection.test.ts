@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { exampleStackup } from '../../src/model/example';
 import { buildCrossSection, type CrossSection } from '../../src/model/crossSection';
-import { defaultRefs } from '../../src/model/stackup';
+import { defaultRefs, type Stackup } from '../../src/model/stackup';
 
 function ok(sel: { layerId: string; refAbove: string | null; refBelow: string | null }, s = exampleStackup()): CrossSection {
   const r = buildCrossSection(s, sel);
@@ -135,5 +135,130 @@ describe('buildCrossSection', () => {
     for (const l of s.layers) if (l.kind === 'dielectric' && (l.id === 'd4' || l.id === 'd5')) { l.t = 0.2; l.er = 4; l.type = 'prepreg'; }
     const xs = ok({ layerId: 'cu5', refAbove: 'cu4', refBelow: 'cu6' }, s);
     expect(xs.topology).toBe('stripline-symmetric');
+  });
+});
+
+describe('flex: coverlay and embedding adhesive', () => {
+  const cu = (id: string, t: number, role: 'signal' | 'plane' = 'plane') => ({ kind: 'copper' as const, id, name: id, role, t });
+  const di = (id: string, t: number, er: number, o: { type?: 'core' | 'prepreg'; embeds?: boolean } = {}) =>
+    ({ kind: 'dielectric' as const, id, material: id, type: o.type ?? 'prepreg', t, er, tand: 0.01, ...(o.embeds ? { embeds: true } : {}) });
+  /** PCBWay-like 4L: coverlay PI 12.5 + adh 15 | L1 18 | PI 25 | gum 13 | L2 12 | PI 25 | L3 12 | gum 13 | PI 25 | L4 18 | adh 15 + PI 12.5 */
+  const flex = (embeds = true): Stackup => ({
+    ...exampleStackup(), maskTop: { t: 0, er: 1, tand: 0 }, maskBottom: { t: 0, er: 1, tand: 0 },
+    layers: [
+      di('ctf', 0.0125, 3.3, { type: 'core' }), di('cta', 0.015, 3.5, { embeds }),
+      cu('L1', 0.018), di('p1', 0.025, 3.3, { type: 'core' }), di('g1', 0.013, 3.5, { embeds }),
+      cu('L2', 0.012, 'signal'), di('p2', 0.025, 3.3, { type: 'core' }),
+      cu('L3', 0.012), di('g2', 0.013, 3.5, { embeds }), di('p3', 0.025, 3.3, { type: 'core' }),
+      cu('L4', 0.018, 'signal'), di('cba', 0.015, 3.5, { embeds }), di('cbf', 0.0125, 3.3, { type: 'core' }),
+    ],
+  });
+
+  it('outer copper under a coverlay is a covered (embedded) microstrip, base towards the board', () => {
+    const xs = ok({ layerId: 'L4', refAbove: 'L3', refBelow: null }, flex());
+    expect(xs.outer).toBe(false);
+    expect(xs.topology).toBe('embedded-microstrip');
+    expect(xs.flipped).toBe(true);
+    expect(xs.fill).toEqual({ er: 3.5, tand: 0.01 });
+    // adhesive 15 µm embeds 18 µm copper: nothing left over the trace, the film sits on it
+    expect(xs.cover.map((c) => c.label)).toEqual(['cbf']);
+    expect(xs.warnings.join(' ')).toContain('not thicker than the copper');
+    // base: PI 25 then gum 13 (L3 is a plane: the gum keeps its 13 µm)
+    expect(xs.base.map((b) => [b.label, b.t])).toEqual([['p3', 0.025], ['g2', 0.013]]);
+    expect(xs.notes.join(' ')).toContain('covered (embedded) microstrip');
+  });
+
+  it('the gum over an inner signal trace keeps t - T', () => {
+    const xs = ok({ layerId: 'L2', refAbove: 'L1', refBelow: 'L3' }, flex());
+    expect(xs.base.map((b) => b.label)).toEqual(['p2']);
+    expect(xs.cover.map((c) => c.label)).toEqual(['g1', 'p1']);
+    expect(xs.cover[0].t).toBeCloseTo(0.001, 12);
+    expect(xs.fill?.er).toBe(3.5);
+    expect(xs.topology).toBe('stripline-asymmetric');
+  });
+
+  it('embeds = t - T is the same cross-section as a finished t - T layer', () => {
+    const a = ok({ layerId: 'L2', refAbove: 'L1', refBelow: 'L3' }, flex(true));
+    const s = flex(false);
+    s.layers = s.layers.map((l) => (l.id === 'g1' && l.kind === 'dielectric' ? { ...l, t: 0.001 } : l));
+    const b = ok({ layerId: 'L2', refAbove: 'L1', refBelow: 'L3' }, s);
+    const strip = (x: CrossSection) => ({ ...x, base: x.base.map((q) => [+q.t.toFixed(12), q.er]), cover: x.cover.map((q) => [+q.t.toFixed(12), q.er]), notes: [], warnings: [] });
+    expect(strip(a)).toEqual(strip(b));
+  });
+
+  it('without embeds the nominal thickness is used', () => {
+    const xs = ok({ layerId: 'L2', refAbove: 'L1', refBelow: 'L3' }, flex(false));
+    expect(xs.cover[0]).toMatchObject({ t: 0.013, er: 3.5 });
+  });
+
+  it('a skipped (voided) signal copper keeps the stack height: band plus reduced gum', () => {
+    const xs = ok({ layerId: 'L2', refAbove: 'L1', refBelow: null }, flex());
+    expect(xs.topology).toBe('embedded-microstrip');
+    const below = xs.base.map((b) => b.t).reduce((a, b) => a + b, 0);
+    // p2 25 + L3 cut 12 + g2 13 (L3 plane: not reduced) + p3 25 + L4 cut 18 + cba (15 - 18 -> 0) + cbf 12.5
+    expect(below).toBeCloseTo(0.025 + 0.012 + 0.013 + 0.025 + 0.018 + 0.0125, 9);
+  });
+
+  describe('the trace sinks only into the embedding layer on its cover side', () => {
+    const mk = (layers: Stackup['layers']): Stackup => ({ ...exampleStackup(), layers });
+    const S = (base?: 'above' | 'below') => ({ ...cu('S', 0.018, 'signal'), ...(base ? { base } : {}) });
+    const tOf = (x: CrossSection) => ({ base: x.base.map((b) => [b.label, +b.t.toFixed(9)]), cover: x.cover.map((c) => [c.label, +c.t.toFixed(9)]) });
+
+    it('a microstrip on a 10 µm embedding base keeps the full 10 µm under the trace', () => {
+      const xs = ok({ layerId: 'S', refAbove: null, refBelow: 'P' }, mk([S(), di('g', 0.010, 3.5, { embeds: true }), cu('P', 0.018)]));
+      expect(xs.topology).toBe('microstrip');
+      expect(tOf(xs).base).toEqual([['g', 0.010]]);
+      expect(xs.warnings.join(' ')).not.toContain('not thicker');
+    });
+
+    it('both neighbours embedding: only the cover-side one loses T, once', () => {
+      const L = (base: 'above' | 'below') => mk([cu('A', 0.018), di('ga', 0.030, 3.5, { embeds: true }), S(base),
+        di('gb', 0.040, 3.5, { embeds: true }), cu('B', 0.018)]);
+      const below = ok({ layerId: 'S', refAbove: 'A', refBelow: 'B' }, L('below'));
+      expect(tOf(below)).toEqual({ base: [['gb', 0.040]], cover: [['ga', 0.012]] });
+      const above = ok({ layerId: 'S', refAbove: 'A', refBelow: 'B' }, L('above'));
+      expect(tOf(above)).toEqual({ base: [['ga', 0.030]], cover: [['gb', 0.022]] });
+    });
+
+    it('an embedding base under an inner trace is not reduced', () => {
+      const s = mk([cu('A', 0.018), di('c', 0.050, 3.3, { type: 'core' }), S('above'), di('g', 0.025, 3.5, { embeds: true }), cu('B', 0.018)]);
+      const xs = ok({ layerId: 'S', refAbove: 'A', refBelow: 'B' }, s);
+      expect(tOf(xs)).toEqual({ base: [['c', 0.050]], cover: [['g', 0.007]] });
+      const s2 = mk([cu('A', 0.018), di('g', 0.025, 3.5, { embeds: true }), S('above'), di('c', 0.050, 3.3, { type: 'core' }), cu('B', 0.018)]);
+      expect(tOf(ok({ layerId: 'S', refAbove: 'A', refBelow: 'B' }, s2))).toEqual({ base: [['g', 0.025]], cover: [['c', 0.050]] });
+    });
+  });
+
+  describe('an embedding layer that vanishes next to a reference', () => {
+    // plane | 10 µm embeds | 18 µm signal | 50 µm core | plane: the core is the base, the adhesive the cover side
+    const s = (): Stackup => ({
+      ...exampleStackup(),
+      layers: [cu('A', 0.018), di('g', 0.010, 3.5, { embeds: true }), cu('S', 0.018, 'signal'), di('c', 0.050, 3.3, { type: 'core' }), cu('B', 0.018)],
+    });
+
+    it('is an error in a stripline (the trace touches the plane)', () => {
+      const r = buildCrossSection(s(), { layerId: 'S', refAbove: 'A', refBelow: 'B' });
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.error).toMatch(/S touches A: g \(10\.0 µm\) is not thicker than the copper it embeds \(18\.0 µm\)/);
+    });
+
+    it('is an error with only the cover-side reference', () => {
+      const r = buildCrossSection(s(), { layerId: 'S', refAbove: 'A', refBelow: null });
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.error).toMatch(/S touches A/);
+    });
+
+    it('stays a warning when that side is open', () => {
+      const xs = ok({ layerId: 'S', refAbove: null, refBelow: 'B' }, s());
+      expect(xs.warnings.join(' ')).toContain('not thicker than the copper');
+    });
+  });
+
+  it('top copper under a coverlay with a plane below', () => {
+    const xs = ok({ layerId: 'L1', refAbove: null, refBelow: 'L2' }, { ...flex(), layers: flex().layers.map((l) => (l.id === 'L2' ? { ...l, role: 'plane' as const } : l)) });
+    expect(xs.flipped).toBe(false);
+    expect(xs.topology).toBe('embedded-microstrip');
+    expect(xs.base.map((b) => [b.label, b.t])).toEqual([['p1', 0.025], ['g1', 0.013]]);
+    expect(xs.cover.map((c) => c.label)).toEqual(['ctf']);
   });
 });

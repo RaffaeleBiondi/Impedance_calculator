@@ -1,0 +1,136 @@
+{
+  "schema": "lordoftheohms/stackup@1",
+  "name": "PCBWay FPC 4L P1 (204 µm)",
+  "layers": [
+    {
+      "kind": "dielectric",
+      "id": "d1",
+      "material": "PI (coverlay)",
+      "type": "core",
+      "t": 0.0125,
+      "er": 3.3,
+      "tand": 0.01
+    },
+    {
+      "kind": "dielectric",
+      "id": "d2",
+      "material": "Adhesive (coverlay)",
+      "type": "prepreg",
+      "t": 0.015,
+      "er": 3.5,
+      "tand": 0.01,
+      "embeds": true
+    },
+    {
+      "kind": "copper",
+      "id": "L1",
+      "name": "L1",
+      "role": "plane",
+      "t": 0.018
+    },
+    {
+      "kind": "dielectric",
+      "id": "d3",
+      "material": "PI",
+      "type": "core",
+      "t": 0.025,
+      "er": 3.3,
+      "tand": 0.01
+    },
+    {
+      "kind": "dielectric",
+      "id": "d4",
+      "material": "Pure gum",
+      "type": "prepreg",
+      "t": 0.013,
+      "er": 3.5,
+      "tand": 0.01,
+      "embeds": true
+    },
+    {
+      "kind": "copper",
+      "id": "L2",
+      "name": "L2",
+      "role": "signal",
+      "t": 0.012
+    },
+    {
+      "kind": "dielectric",
+      "id": "d5",
+      "material": "PI",
+      "type": "core",
+      "t": 0.025,
+      "er": 3.3,
+      "tand": 0.01
+    },
+    {
+      "kind": "copper",
+      "id": "L3",
+      "name": "L3",
+      "role": "plane",
+      "t": 0.012
+    },
+    {
+      "kind": "dielectric",
+      "id": "d6",
+      "material": "Pure gum",
+      "type": "prepreg",
+      "t": 0.013,
+      "er": 3.5,
+      "tand": 0.01,
+      "embeds": true
+    },
+    {
+      "kind": "dielectric",
+      "id": "d7",
+      "material": "PI",
+      "type": "core",
+      "t": 0.025,
+      "er": 3.3,
+      "tand": 0.01
+    },
+    {
+      "kind": "copper",
+      "id": "L4",
+      "name": "L4",
+      "role": "signal",
+      "t": 0.018
+    },
+    {
+      "kind": "dielectric",
+      "id": "d8",
+      "material": "Adhesive (coverlay)",
+      "type": "prepreg",
+      "t": 0.015,
+      "er": 3.5,
+      "tand": 0.01,
+      "embeds": true
+    },
+    {
+      "kind": "dielectric",
+      "id": "d9",
+      "material": "PI (coverlay)",
+      "type": "core",
+      "t": 0.0125,
+      "er": 3.3,
+      "tand": 0.01
+    }
+  ],
+  "maskTop": {
+    "t": 0,
+    "er": 3.5,
+    "tand": 0.02
+  },
+  "maskBottom": {
+    "t": 0,
+    "er": 3.5,
+    "tand": 0.02
+  },
+  "etch": {
+    "mode": "rect",
+    "rule": {
+      "by": "fraction",
+      "value": 0.7
+    }
+  }
+}

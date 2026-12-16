@@ -21,8 +21,9 @@ const f3 = (v: number): string => v.toFixed(3);
 /** Internal: a refused geometry inside a search evaluator. */
 class EvalError extends Error {}
 
+/** Z of one search point; never pays for the conductor loss (finish() keeps the caller's flag). */
 function zOf(req: AnalyzeRequest): number {
-  const a = analyze(req);
+  const a = analyze({ ...req, conductor: false });
   if (!a.ok) throw new EvalError(a.error);
   const z = a.kind === 'se' ? a.r.Z0 : a.r.Zdiff;
   if (!Number.isFinite(z)) throw new EvalError('Solver returned a non-finite impedance');

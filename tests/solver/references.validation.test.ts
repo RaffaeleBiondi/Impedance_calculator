@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  v1c, v3, v4, v5, v6, v9a, v9b, v10a, v10b, v10c, v11, v12a, v12b, v14, v15, xsMatchesModel, type Check, type Status,
+  v1c, v3, v4, v5, v6, v9a, v9b, v10a, v10b, v10c, v11, v12a, v12b, v14, v15, v17a, v17b, v18a, v18b, xsMatchesModel, type Check, type Status,
 } from '../helpers/validation';
 
 // Reference validations for every geometry (spec §7). Case definitions, numbers and acceptance live in
@@ -26,6 +26,10 @@ const cases: [string, () => Check, Status][] = [
   ['V12b CPWG (~1 %, deviation FD-backed)', v12b, 'deviation-recorded'],
   ['V14 dielectric loss: exact homogeneous stripline ≤ 0.1 %, microstrip identity ≤ 0.5 %', v14, 'pass'],
   ['V15 solder mask: t = 0 exact, monotonic in t and εr', v15, 'not-validated'],
+  ['V17a coverlay εr 1 equals bare microstrip ≤ 0.1 %', v17a, 'pass'],
+  ['V17b two-layer coverlay vs independent FD ≤ 0.5 %', v17b, 'pass'],
+  ['V18a stripline conductor loss vs Pozar (deviation, ΔL FD-backed by V18b)', v18a, 'deviation-recorded'],
+  ['V18b conductor-loss recession ΔL vs independent FD ≤ 1 %', v18b, 'pass'],
 ];
 
 describe('reference validations', () => {

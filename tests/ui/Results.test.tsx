@@ -107,4 +107,56 @@ describe('Results', () => {
     const { container } = render(<Results result={seRes} line={{ W: 0.135 }} calc={calc({ freqGHz: 5 })} unit="mm" names={names} freqGHz={1} />);
     expect(container.textContent).toContain('Loss @ 1 GHz');
   });
+
+  describe('conductor loss', () => {
+    const cond = { rdcOhmPerM: 4.2, racOhmPerM: 9, rOhmPerM: 9.93, lossDbPerM: 1.5, skinUm: 2.1, method: 'wheeler' as const, notes: ['Wheeler note'] };
+    const withCond = (r: AnalyzeResult, c: object = cond): AnalyzeResult => ({ ...r, cond: c } as AnalyzeResult);
+    const seC = withCond(seRes), diffC = withCond(analyze({
+      stackup: exampleStackup(), sel: { layerId: 'cu5', refAbove: 'cu4', refBelow: 'cu6' },
+      line: { type: 'diff', W: 0.125, S: 0.3, etch: false }, q: 1, freqGHz: 1,
+    }));
+    const tile = (label: string) => screen.getByText(label).nextElementSibling!.textContent;
+
+    it('shows dielectric, conductor and total loss and R(f), Rdc for a single-ended line', () => {
+      show(seC, calc({ freqGHz: 1, L1: null }));
+      const diel = (seRes as { lossDbPerM: number }).lossDbPerM;
+      expect(tile('Dielectric loss @ 1 GHz')).toContain(`${diel.toFixed(2)} dB/m`);
+      expect(tile('Conductor loss @ 1 GHz')).toMatch(/^1\.50 dB\/m · 0\.038 dB\/in$/);
+      expect(tile('Total loss @ 1 GHz')).toBe(`${(diel + 1.5).toFixed(2)} dB/m`);
+      expect(tile('R(1 GHz)')).toBe('9.93 Ω/m');
+      expect(tile('Rdc')).toBe('4.20 Ω/m');
+      expect(screen.queryByText('Loss over L1')).toBeNull();
+      expect(screen.queryByText('R over L1')).toBeNull();
+      expect(screen.getByText('Assumptions (' + ((seRes as { xs: { notes: string[] } }).xs.notes.length + 1) + ')')).toBeInTheDocument();
+    });
+
+    it('adds the lengths-based tiles when L1 is set', () => {
+      show(seC, calc({ freqGHz: 1, L1: 100 }));
+      const diel = (seRes as { lossDbPerM: number }).lossDbPerM;
+      expect(tile('Loss over L1')).toBe(`${((diel + 1.5) * 0.1).toFixed(3)} dB`);
+      expect(tile('R over L1')).toBe('0.993 Ω · Rdc 0.420 Ω');
+    });
+
+    it('says per trace for a pair', () => {
+      show(diffC, calc({ type: 'diff', freqGHz: 1, L1: null }));
+      expect(tile('R(1 GHz) per trace')).toBe('9.93 Ω/m');
+      expect(tile('Rdc per trace')).toBe('4.20 Ω/m');
+    });
+
+    it('says per trace for R over L1 of a pair', () => {
+      show(diffC, calc({ type: 'diff', freqGHz: 1, L1: 100 }));
+      expect(tile('R over L1 per trace')).toBe('0.993 Ω · Rdc 0.420 Ω');
+      expect(screen.queryByText('R over L1')).toBeNull();
+      expect(screen.getByText('Loss over L1')).toBeInTheDocument();
+    });
+
+    it("marks method 'dc' and lists the notes once", () => {
+      const dc = withCond(seRes, { ...cond, racOhmPerM: NaN, rOhmPerM: 4.2, method: 'dc', notes: ['dup', 'dup'] });
+      const { container } = show(dc, calc({ freqGHz: 1 }));
+      const li = [...container.querySelectorAll('details.more li')].map((l) => l.textContent);
+      expect(li.filter((t) => t === 'dup')).toHaveLength(1);
+      expect(li.some((t) => /DC resistance only/.test(t ?? ''))).toBe(true);
+      expect(tile('R(1 GHz)')).toBe('4.20 Ω/m');
+    });
+  });
 });

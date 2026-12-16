@@ -44,6 +44,7 @@ describe('Calculator', () => {
     expect(j.req.sel).toEqual({ layerId: 'cu5', refAbove: 'cu4', refBelow: 'cu6' });
     expect(j.req.line).toEqual({ type: 'se', W: 0.135, S: undefined, G: null, etch: false });
     expect(j.req.q).toBe(2);
+    expect(j.req.conductor).toBe(true);
   });
 
   it('supersedes a stale job: rapid edits run once, and the in-flight job is cancelled', () => {
@@ -75,7 +76,7 @@ describe('Calculator', () => {
     expect(screen.getByRole('button', { name: 'Find W' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Find gap' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Round' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Diff' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Differential' }));
     expect(screen.getByRole('button', { name: 'Find gap' })).toBeInTheDocument();
     expect(screen.getByLabelText('Target impedance')).toHaveValue('100');
     fireEvent.click(screen.getByLabelText(/Most compact/));
