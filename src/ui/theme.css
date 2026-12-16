@@ -116,6 +116,8 @@ table.mat td.src { white-space: normal; max-width: 22em; font-size: 12px; }
 .seg button { border: 0; border-radius: 0; background: transparent; color: var(--muted); padding: 5px 12px; }
 .seg button + button { border-left: 1px solid var(--line); }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--panel); }
+/* .seg clips overflow: draw the focus ring inside the button, two tones so it shows on the pressed (ink) state too */
+.seg button:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent-strong), inset 0 0 0 4px var(--panel); }
 .seg .ico { width: 15px; height: 15px; }
 .seg svg.ico rect, .seg svg.ico path { fill: currentColor; stroke: none; }
 .themetoggle button { padding: 5px 10px; }
@@ -162,8 +164,9 @@ details.fold[open] > summary { margin-bottom: 8px; }
 .xs-box { min-width: 0; }
 .xs-svg { display: block; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); overflow: hidden; }
 .xs-svg text { font-family: var(--mono); font-size: 11px; fill: var(--ink); }
-.xs-svg text.muted, .xs-svg tspan.muted { fill: var(--muted); }
-.xs-svg .xs-film text.muted, .xs-svg .xs-glue text.muted, .xs-svg .xs-film tspan.muted, .xs-svg .xs-glue tspan.muted { fill: var(--ink); }
+/* muted text only on the air and light dielectric (tone a) bands; slab labels on tone b, film and adhesive use ink */
+.xs-svg text.muted { fill: var(--muted); }
+.xs-svg .xs-film text.muted, .xs-svg .xs-glue text.muted { fill: var(--ink); }
 .xs-svg text.xs-plane { fill: var(--accent-ink); font-weight: 500; }
 .xs-svg text.xs-onmask { fill: var(--xs-onmask); }
 .xs-cu { fill: var(--cu); stroke: color-mix(in srgb, var(--cu) 70%, var(--ink)); stroke-width: .8; }

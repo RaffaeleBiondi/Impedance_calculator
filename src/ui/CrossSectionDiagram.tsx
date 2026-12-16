@@ -186,7 +186,7 @@ export function CrossSectionDiagram({ xs, line, names, unit, stackup, layerId }:
     const label = (y0: number, h: number, head: string, rest: string, cls: string) => (narrow
       ? (
         <text x={LX} y={y0 + h / 2 - 7} dominantBaseline="central" className={cls}>
-          {head}{' '}<tspan x={LX} dy={14} className="muted">{rest}</tspan>
+          {head}{' '}<tspan x={LX} dy={14}>{rest}</tspan>
         </text>
       )
       : <text x={LX} y={y0 + h / 2} dominantBaseline="central" className={cls}>{`${head} · ${rest}`}</text>);
@@ -246,7 +246,7 @@ export function CrossSectionDiagram({ xs, line, names, unit, stackup, layerId }:
                 <g key={k}>
                   <rect x={0} y={y0} width={VW} height={h} style={S('--xs-diel-b')} />
                   <rect x={1} y={y0 + 1} width={VW - 2} height={h - 2} className="xs-cut" />
-                  <text x={LX} y={mid} dominantBaseline="central" className="xs-lbl muted">{`… ${r.n} layers to surface · ${lenText(r.t, unit)}`}</text>
+                  <text x={LX} y={mid} dominantBaseline="central" className="xs-lbl">{`… ${r.n} layers to surface · ${lenText(r.t, unit)}`}</text>
                 </g>
               );
             case 'trace': {

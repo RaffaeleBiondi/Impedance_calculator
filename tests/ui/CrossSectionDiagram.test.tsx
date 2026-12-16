@@ -99,5 +99,19 @@ describe('CrossSectionDiagram, flex coverlay', () => {
     const { container } = render(<CrossSectionDiagram xs={xsFor(s)} line={{ W: 0.135 }} names={{ above: null, below: 'In1.Cu' }} unit="mm" />);
     expect(container.querySelector('g.xs-film, g.xs-glue')).toBeNull();
   });
+
+  it('bottom coverlay on B.Cu (base above, flipped): film band below and adhesive fill in the trace row', () => {
+    const s = reducer(defaultAppState(), { type: 'addCoverlay', side: 'bottom' }).state.stackup;
+    const r = buildCrossSection(s, { layerId: 'cu9', refAbove: 'cu8', refBelow: null });
+    if (!r.ok) throw new Error(r.error);
+    expect(r.xs.flipped).toBe(true);
+    expect(flexInfo(s, 'cu9', true).fill).toEqual({ kind: 'glue', name: 'Coverlay adhesive' });
+    const { container } = render(<CrossSectionDiagram xs={r.xs} line={{ W: 0.135 }} names={{ above: 'In8.Cu', below: null }} unit="mm" stackup={s} layerId="cu9" />);
+    const film = container.querySelector('g.xs-film')!, glue = container.querySelector('g.xs-glue')!;
+    expect(film.textContent).toMatch(/Coverlay PI film/);
+    expect(glue.textContent).toMatch(/T 0\.035 mm · in Coverlay adhesive/);
+    const y = (g: Element) => Number(g.querySelector('rect')!.getAttribute('y'));
+    expect(y(film)).toBeGreaterThan(y(glue)); // film is drawn below the trace row
+  });
 });
 

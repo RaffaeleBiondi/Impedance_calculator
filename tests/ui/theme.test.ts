@@ -39,6 +39,17 @@ describe('accent and drawing tokens', () => {
     const bg = values('--xs-mask'), fg = values('--xs-onmask');
     for (let i = 0; i < 3; i++) expect(contrast(fg[i], bg[i])).toBeGreaterThanOrEqual(4.5);
   });
+  it('diagram band labels reach AA: ink on every band, muted only on air and the light dielectric tone', () => {
+    const ink = values('--ink'), muted = values('--muted');
+    for (const band of ['--xs-diel-a', '--xs-diel-b', '--xs-film', '--xs-glue', '--xs-air']) {
+      const b = values(band);
+      for (let i = 0; i < 3; i++) expect(contrast(ink[i], b[i])).toBeGreaterThanOrEqual(4.5);
+    }
+    for (const band of ['--xs-diel-a', '--xs-air']) {
+      const b = values(band);
+      for (let i = 0; i < 3; i++) expect(contrast(muted[i], b[i])).toBeGreaterThanOrEqual(4.5);
+    }
+  });
   it('ink reaches AA on the coverlay film band, muted text on the page background', () => {
     const ink = values('--ink'), film = values('--xs-film'), muted = values('--muted'), bg = values('--bg');
     for (let i = 0; i < 3; i++) {
