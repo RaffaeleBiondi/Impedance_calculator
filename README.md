@@ -31,10 +31,12 @@ A field solver computes the electrostatic field of the actual cross-section, so 
 - **Stackup editor:**
   - any number of copper layers, each with a name, a role (signal / plane / mixed) and a copper thickness;
   - dielectrics with material, type (core / prepreg), thickness, εr and tanδ;
+  - flex coverlay (film plus adhesive outside the outer copper) on top and bottom;
+  - an `embeds` flag for flex adhesives, bondply and pure gum: nominal thickness, with the adjacent signal copper sinking into it;
   - top and bottom solder mask.
 - **Reference planes:** choose the reference above and below the signal layer, including skipping layers.
 - **Geometries:**
-  - microstrip and embedded microstrip;
+  - microstrip and embedded microstrip, including a trace under a coverlay;
   - symmetric and asymmetric stripline;
   - coplanar waveguide (CPW), with and without a ground plane;
   - edge-coupled differential pairs, with and without coplanar GND.
@@ -44,6 +46,7 @@ A field solver computes the electrostatic field of the actual cross-section, so 
   - εeff, delay, C and L per unit length;
   - a plot of the potential field and a labelled cross-section;
   - dielectric loss;
+  - conductor loss (skin effect by Wheeler's incremental inductance rule, smooth copper): Rdc, R(f), conductor and total loss, and R and loss over the trace length when it is entered;
   - delay and skew, when trace lengths are entered.
 - **Synthesis:** find W for a target impedance, find the gap with W fixed, or find the most compact geometry within a tolerance and a fab minimum.
 - **Sweep:** chart of Z vs W or Z vs gap.
@@ -62,7 +65,8 @@ The full table, with every case, number and note, is in [`docs/validation.md`](d
 ## Modelling assumptions and limitations
 
 - **Quasi-static:** εr and tanδ are constant over frequency.
-- **Losses:** no conductor loss and no surface roughness; only dielectric loss is computed.
+- **Losses:** dielectric loss from tanδ, and conductor loss with smooth copper (no surface roughness), ρ = 1.7241e-8 Ω·m at 20 °C. The skin effect follows Wheeler's incremental inductance rule, valid for δ ≪ T, with R = √(Rdc² + Rac²). When δ ≥ T/2 only Rdc is used, so R(f) has a step at δ = T/2 (about 54 MHz for 18 µm copper), below the usual RF bands. The impedance itself is the lossless quasi-static value.
+- **Coverlay and `embeds`:** the thickness of an `embeds` layer is nominal; over a trace it becomes t − T (the trace sinks into the layer on its cover side only). A trace left touching its reference plane is an error.
 - **Planes** are assumed solid.
 - **Skipped reference layers:** a layer that is skipped is assumed to be cut out under the trace.
 - **Solder mask** is modelled as a single conformal thickness.
