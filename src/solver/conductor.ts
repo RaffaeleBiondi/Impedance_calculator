@@ -43,19 +43,29 @@ const grow = (a: Slab[], k: number, d: number): Slab[] => {
 };
 
 /**
- * Wheeler's incremental-inductance geometry: every metal wall receded by d (mm) into its conductor.
- * The trace loses d on each face (W, W_top and T shrink by 2d; base and top faces move away from their
- * neighbours), coplanar GND edges and the pair's inner edges move back by d (G and S grow by 2d; the GND copper
- * shares the trace layer, so its faces recede with T), and each reference plane moves away by d (the slab next to
- * it grows). A bare outer trace has air above it: only its top face moves. Open sides (no plane) have no metal
- * to recede. Trapezoid sidewalls move horizontally by d, not along their normal (an O(d·(1/cos θ − 1)) error,
- * negligible for etch angles). Only the air capacitance of this geometry is used, so permittivities are irrelevant.
- * Returns null when the trace (W, W_top or T) is not wider than 2d.
+ * Wheeler's incremental-inductance geometry: every metal wall receded by d (mm) into its conductor, along its normal.
+ * Base and top faces move away from their neighbours by d (T shrinks by 2d), each reference plane moves away by d
+ * (the slab next to it grows), a bare outer trace has air above it (only its top face moves), and open sides (no
+ * plane) have no metal to recede. Coplanar GND copper shares the trace layer, so its faces recede with T.
+ *
+ * Sidewalls: with tn = (W − W_top)/(2T) the tangent of the sidewall angle from vertical (0 for a rectangle) and
+ * sec = √(1 + tn²), a sidewall moved by d along its normal shifts by d·sec horizontally at every height, and the
+ * new base and top sit d inside the old ones, where the slanted wall is d·tn further in or out. So
+ * W' = W − 2d·(sec + tn), W_top' = W_top − 2d·(sec − tn), and the gaps measured at the base, the pair's S and the
+ * coplanar G (whose GND sidewall carries the same slope), grow by 2d·(sec + tn). The receded trapezoid keeps the
+ * same tn. A rectangle gets W − 2d, S + 2d, G + 2d. (Shrinking W and W_top by 2d alone would be wrong to first
+ * order in tn: about −7 % on ΔL at tn 0.35 and −11 % at tn 0.5 on a 35 µm, W 0.1 microstrip.)
+ *
+ * Only the air capacitance of this geometry is used, so permittivities are irrelevant.
+ * Returns null when the receded trace has no width or thickness left.
  */
 export function recede(xs: CrossSection, line: LineGeom, d: number): { xs: CrossSection; line: LineGeom } | null {
-  const T = xs.T - 2 * d, W = line.W - 2 * d;
-  const Wtop = line.Wtop != null ? line.Wtop - 2 * d : undefined;
+  const tn = line.Wtop != null && xs.T > 0 ? (line.W - line.Wtop) / (2 * xs.T) : 0;
+  const sec = Math.sqrt(1 + tn * tn);
+  const T = xs.T - 2 * d, W = line.W - 2 * d * (sec + tn);
+  const Wtop = line.Wtop != null ? line.Wtop - 2 * d * (sec - tn) : undefined;
   if (!(T > 0) || !(W > 0) || (Wtop !== undefined && !(Wtop > 0))) return null;
+  const gap = 2 * d * (sec + tn); // growth of a gap measured at the base (S, G)
   let base = grow(xs.base, 0, d); // trace base recedes
   if (xs.baseRef) base = grow(base, base.length - 1, d); // base plane recedes
   let cover = xs.cover;
@@ -67,8 +77,8 @@ export function recede(xs: CrossSection, line: LineGeom, d: number): { xs: Cross
     xs: { ...xs, T, base, cover },
     line: {
       ...line, W, Wtop,
-      S: line.S != null ? line.S + 2 * d : line.S,
-      G: line.G != null && line.G > 0 ? line.G + 2 * d : line.G,
+      S: line.S != null ? line.S + gap : line.S,
+      G: line.G != null && line.G > 0 ? line.G + gap : line.G,
     },
   };
 }
@@ -151,6 +161,10 @@ export function conductorLoss(
     r = Math.sqrt(rdc * rdc + rac * rac);
     method = 'wheeler';
     notes.push('Skin effect from Wheeler\'s incremental inductance (every metal wall receded by δ/2); R = √(Rdc² + Rac²).');
+    if (!rec.mapped) {
+      notes.push('The receded geometry could not be solved on the base grid mapped key to key (its key lines differ), so it was '
+        + 'meshed afresh: the skin-effect term then carries extra mesh noise (up to a few % at the normal mesh). Use the fine mesh.');
+    }
   } else if (thick) {
     notes.push(`Trace not wider than the skin depth ${(delta * 1e6).toFixed(2)} µm: DC resistance of the trace only.`);
   } else {

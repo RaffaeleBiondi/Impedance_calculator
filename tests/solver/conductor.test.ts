@@ -32,6 +32,17 @@ const seLoss = (xs: CrossSection, line: LineGeom, fGHz: number, q = 1) => {
   return conductorLoss(xs, line, 'se', richSE(b, q, b.order).Z0, fGHz, q, b.order, makeBuild);
 };
 
+/**
+ * A sidewall from (xBase, 0) to (xTop, T) moved by d along its normal, toward −x (s = 1) or +x (s = −1), and cut by the
+ * receded base y = d and top y = T − d: [x at the base, x at the top]. Plain line geometry, independent of recede().
+ */
+function offsetSide(xBase: number, xTop: number, T: number, d: number, s: 1 | -1): [number, number] {
+  const ux = xTop - xBase, uy = T, n = Math.hypot(ux, uy);
+  const px = xBase - s * d * uy / n, py = s * d * ux / n; // normal (−uy, ux)/n points to −x
+  const x = (y: number): number => px + (y - py) * ux / uy;
+  return [x(d), x(T - d)];
+}
+
 describe('conductor loss: primitives', () => {
   it('skin depth of copper at 1 GHz is 2.0898 µm', () => {
     expect(Math.abs(skinDepthM(1) * 1e6 - 2.0898)).toBeLessThan(0.001);
@@ -63,12 +74,33 @@ describe('conductor loss: recede()', () => {
     expect(r.xs.cover.map((s) => s.t)).toEqual(xs.cover.map((s, i, a) => s.t + (i === 0 ? d : 0) + (i === a.length - 1 ? d : 0)));
   });
 
-  it('pair inner edges and coplanar GND edges move back (S + 2d, G + 2d), W_top shrinks', () => {
-    const r = recede(strip(), { W: 0.1, S: 0.15, G: 0.2, Wtop: 0.08 }, d)!;
+  it('rectangle: pair inner edges and coplanar GND edges move back (S + 2d, G + 2d), W − 2d', () => {
+    const r = recede(strip(), { W: 0.1, S: 0.15, G: 0.2 }, d)!;
+    expect(r.line.W).toBeCloseTo(0.1 - 2 * d, 12);
     expect(r.line.S).toBeCloseTo(0.15 + 2 * d, 12);
     expect(r.line.G).toBeCloseTo(0.2 + 2 * d, 12);
-    expect(r.line.Wtop).toBeCloseTo(0.08 - 2 * d, 12);
+    expect(r.line.Wtop).toBeUndefined();
     expect(recede(strip(), { W: 0.1, G: null }, d)!.line.G).toBeNull();
+  });
+
+  it('trapezoid: every sidewall (trace, pair inner edge, coplanar GND) moves d along its normal', () => {
+    // Independent construction: offset each sidewall line by d along its normal and intersect it with the receded
+    // base (y = d) and top (y = T − d); compare with the x positions the problem builder makes of recede()'s output.
+    const T = 0.035, W = 0.1, Wtop = 0.07, S = 0.15, G = 0.2, dd = 0.003, ins = (W - Wtop) / 2;
+    const r = recede(strip(), { W, Wtop, S, G }, dd)!;
+    const xa = S / 2, xb = xa + W, xg = xb + G; // base edges in the half domain; metal on +x of xa and xg, on −x of xb
+    const [ia, iaTop] = offsetSide(xa, xa + ins, T, dd, -1);
+    const [ob, obTop] = offsetSide(xb, xb - ins, T, dd, 1);
+    const [gb, gbTop] = offsetSide(xg, xg + ins, T, dd, -1);
+    const L = r.line as { W: number; Wtop: number; S: number; G: number }, ins1 = (L.W - L.Wtop) / 2, T1 = r.xs.T;
+    expect(T1).toBeCloseTo(T - 2 * dd, 12);
+    expect(L.S / 2).toBeCloseTo(ia, 12);
+    expect(L.S / 2 + L.W).toBeCloseTo(ob, 12);
+    expect(L.S / 2 + L.W + L.G).toBeCloseTo(gb, 12);
+    expect(L.S / 2 + ins1).toBeCloseTo(iaTop, 12); // tops: same slope ins1 / T1 as the original
+    expect(L.S / 2 + L.W - ins1).toBeCloseTo(obTop, 12);
+    expect(L.S / 2 + L.W + L.G + ins1).toBeCloseTo(gbTop, 12);
+    expect(ins1 / T1).toBeCloseTo(ins / T, 12);
   });
 
   it('bare outer trace: base side recedes, the cover side is air (nothing grows)', () => {
@@ -97,7 +129,7 @@ describe('conductor loss: recede()', () => {
   it('null when the trace is not wider or thicker than 2d', () => {
     expect(recede(strip(), { W: 0.002 }, d)).toBeNull();
     expect(recede(strip(0.002), { W: 0.2 }, d)).toBeNull();
-    expect(recede(strip(), { W: 0.2, Wtop: 0.002 }, d)).toBeNull();
+    expect(recede(strip(), { W: 0.1, Wtop: 0.0005 }, d)).toBeNull(); // steep wall: the top corner recedes by 2d·(sec − tan θ)
   });
 });
 
@@ -137,6 +169,52 @@ describe('conductor loss: Wheeler', () => {
     const a = recessionDeltaL(xs, line, 'se', d, 1, b.order, makeBuild)!, f = recessionDeltaL(xs, line, 'se', d, 4, b.order, makeBuild)!;
     expect(a.mapped && f.mapped).toBe(true);
     expect(Math.abs(a.dL / f.dL - 1)).toBeLessThan(0.002);
+  });
+});
+
+describe('conductor loss: trapezoid and grid fallback', () => {
+  const C0 = 299792458;
+  // Air-only lines: L = Z0 / c (εeff = 1), so ΔL of a hand-built receded geometry comes straight from two Z0 solves.
+  const mic = (t: number, H: number): CrossSection => xsOf(stack([['cu', t, 'signal'], ['d', H, 1], ['cu', 0.035]]), sel('cu0', null, 'cu1'));
+  const str = (t: number, h: number): CrossSection => xsOf(stack([['cu', 0.035], ['d', h, 1], ['cu', t, 'signal'], ['d', h, 1], ['cu', 0.035]]), sel('cu1', 'cu0', 'cu2'));
+  const Lse = (xs: CrossSection, line: LineGeom): number => { const b = makeBuild(xs, line); return richSE(b, 2, b.order).Z0 / C0; };
+  const Lodd = (xs: CrossSection, line: LineGeom): number => { const b = makeBuild(xs, line); return richDiff(b, 2, b.order).Zodd / C0; };
+  const T = 0.035, W = 0.1, d = 0.003;
+
+  it('microstrip trapezoid (tan θ 0.35): ΔL matches an independent normal recession within 0.5 %; the 2d shrink is > 5 % off', () => {
+    const Wtop = W - 0.7 * T, x0 = mic(T, 0.1), x1 = mic(T - 2 * d, 0.1 + 2 * d);
+    const [wb, wt] = offsetSide(W / 2, Wtop / 2, T, d, 1);
+    const L0 = Lse(x0, { W, Wtop });
+    const hand = Lse(x1, { W: 2 * wb, Wtop: 2 * wt }) - L0;
+    const naive = Lse(x1, { W: W - 2 * d, Wtop: Wtop - 2 * d }) - L0;
+    const b = makeBuild(x0, { W, Wtop });
+    const r = recessionDeltaL(x0, { W, Wtop }, 'se', d, 2, b.order, makeBuild)!;
+    expect(r.mapped).toBe(true);
+    expect(Math.abs(r.dL / hand - 1)).toBeLessThan(0.005);
+    expect(naive / hand - 1).toBeLessThan(-0.05);
+  });
+
+  it('stripline pair with coplanar GND, trapezoid (tan θ 0.5): odd-mode ΔL matches an independent normal recession within 0.5 %', () => {
+    const Wtop = W - 1.0 * T, S = 0.1, G = 0.08, h = 0.1, ins = (W - Wtop) / 2, tn = ins / T;
+    const xa = S / 2, xb = xa + W, xg = xb + G;
+    const [ia] = offsetSide(xa, xa + ins, T, d, -1), [ob, obTop] = offsetSide(xb, xb - ins, T, d, 1), [gb] = offsetSide(xg, xg + ins, T, d, -1);
+    const hand = Lodd(str(T - 2 * d, h + 2 * d), { W: ob - ia, Wtop: obTop - (ia + tn * (T - 2 * d)), S: 2 * ia, G: gb - ob })
+      - Lodd(str(T, h), { W, Wtop, S, G });
+    const x0 = str(T, h), b = makeBuild(x0, { W, Wtop, S, G });
+    const r = recessionDeltaL(x0, { W, Wtop, S, G }, 'odd', d, 2, b.order, makeBuild)!;
+    expect(r.mapped).toBe(true);
+    expect(Math.abs(r.dL / hand - 1)).toBeLessThan(0.005);
+  });
+
+  it('a receded geometry that cannot use the mapped grid says so in the notes', () => {
+    // Empty cover list: recede() adds a 'recession' slab, i.e. a new key line, so the key lists differ.
+    const xs: CrossSection = { ...strip(), cover: [], coverRef: false, topology: 'embedded-microstrip' };
+    const b = makeBuild(xs, { W: 0.2 });
+    expect(recessionDeltaL(xs, { W: 0.2 }, 'se', 0.001, 1, b.order, makeBuild)!.mapped).toBe(false);
+    const fall = seLoss(xs, { W: 0.2 }, 1), ok = seLoss(strip(), { W: 0.2 }, 1);
+    expect(fall.method).toBe('wheeler');
+    expect(fall.notes.some((n) => /meshed afresh/.test(n))).toBe(true);
+    expect(ok.notes.some((n) => /meshed afresh/.test(n))).toBe(false);
   });
 });
 
