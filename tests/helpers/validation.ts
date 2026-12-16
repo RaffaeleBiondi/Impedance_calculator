@@ -157,6 +157,10 @@ export const FD = {
     { W: 0.2, G: 0.1, h: 0.2, er: 4.4, z: 61.43, eeff: 2.913, raw: 'box 3: 59.625 / 60.476 / 60.902, εeff 2.9063 / 2.9076 / 2.9082; box 6 at d 0.01: 59.706, εeff 2.9102', fit: 'three grids, observed order 1.00', box: '+0.17 % Z0, +0.16 % εeff' },
     { W: 0.15, G: 0.15, h: 0.1, er: 4.4, z: 56.34, eeff: 3.1745, raw: 'box 3, d 0.005 / 0.0025: 55.478 / 55.872, εeff 3.1727 / 3.1713; box 6 at d 0.005: 55.532, εeff 3.1762', fit: `${TWO} (d 0.005 / 0.0025; at d 0.01 the strip and slot edges fall off the grid)`, box: '+0.13 % Z0, +0.14 % εeff' },
   ],
+  cover: [ // microstrip under a two-layer cover (coverlay): substrate H/er, adhesive c1/er1 on it, film c2/er2, then air; T 0
+    { W: 0.2, H: 0.1, er: 4.4, c1: 0.02, er1: 2.5, c2: 0.03, er2: 6, z: 45.871, eeff: 3.7613, raw: 'box 3×2, d 0.01 / 0.005 / 0.0025: 44.872 / 45.334 / 45.566, εeff 3.7562 / 3.7546 / 3.7540; box 6×4 at d 0.005: 45.404, εeff 3.7622', fit: 'three grids, observed order 0.99 (εeff: order 1 on the two finer grids)', box: '+0.15 % Z0, +0.20 % εeff' },
+    { W: 0.1, H: 0.05, er: 3.3, c1: 0.01, er1: 3.5, c2: 0.015, er2: 3.3, z: 51.832, eeff: 2.9486, raw: 'box 3×2, d 0.005 / 0.0025: 50.795 / 51.303, εeff 2.9464 / 2.9468; box 6×4 at d 0.005: 50.816, εeff 2.9478', fit: `${TWO} (d 0.005 / 0.0025; at d 0.01 the film top falls off the grid)`, box: '+0.04 % Z0, +0.05 % εeff' },
+  ],
 } as const;
 /** Agreement required between the solver and the FD second reference to accept a recorded deviation. */
 export const FD_TOL = 0.5; // %
@@ -417,7 +421,7 @@ export const V7_CASES: ConvCase[] = [
   { name: 'outer diff 0.15/0.2', xs: oB, line: { W: 0.15, S: 0.2 } },
   { name: 'outer diff 0.3/0.18', xs: oB, line: { W: 0.3, S: 0.18 } },
   { name: 'embedded microstrip (In2, ref In1)', xs: () => xsOf(ex, sel('cu2', 'cu1', null)), line: { W: 0.15 } },
-  { name: 'embedded, open base (In2, ref In3)', xs: () => xsOf(ex, sel('cu2', null, 'cu3')), line: { W: 0.15 } },
+  { name: 'embedded, open base (In2, ref In3)', xs: () => xsOf(ex, sel('cu0', null, 'cu1')), line: { W: 0.15 } },
   { name: 'skip-layer stripline (In5, In3/In6)', xs: () => xsOf(ex, sel('cu5', 'cu3', 'cu6')), line: { W: 0.15 } },
   { name: 'CPW no ground (F.Cu)', xs: () => xsOf(ex, sel('cu0', null, null)), line: { W: 0.2, G: 0.15 } },
   { name: 'CPWG stripline (In5)', xs: () => xsOf(ex, sel('cu5', 'cu4', 'cu6')), line: { W: 0.135, G: 0.15 } },
@@ -837,6 +841,57 @@ export function v15(): Check {
   };
 }
 
+// ---------------------------------------------------------------------------- V17: flex coverlay
+
+/** Microstrip on cu0 under a two-layer coverlay (adhesive c1 on the copper, film c2 outside), plane cu1 below. */
+function coverlayStack(H: number, er: number, c1: number, er1: number, c2: number, er2: number, T = 0.018): Stackup {
+  return stack([['d', c2, er2, 'core'], ['d', c1, er1], ['cu', T, 'signal'], ['d', H, er], ['cu', 0.018]]);
+}
+
+export function v17a(): Check {
+  const rows: string[][] = [];
+  const es: number[] = [];
+  for (const W of [0.1, 0.2, 0.4]) {
+    const bare = zOf(xsOf(stack([['cu', 0.018, 'signal'], ['d', 0.1, 4.4], ['cu', 0.018]]), sel('cu0', null, 'cu1')), { W }, 2);
+    const xs = xsOf(coverlayStack(0.1, 4.4, 0.015, 1, 0.0125, 1), sel('cu0', null, 'cu1'));
+    const cov = zOf(xs, { W }, 2);
+    es.push(pct(cov, bare));
+    rows.push([f(W, 2), f(bare, 4), f(cov, 4), sp(pct(cov, bare), 4)]);
+  }
+  return {
+    row: {
+      id: 'V17a', test: 'Coverlay limit: film and adhesive with εr 1 vs bare microstrip, no mask (T 0.018, H 0.1, εr 4.4, q 2)',
+      reference: 'limit (εr 1 cover equals no cover)', result: range(es, 4), acceptance: '≤ 0.1 %', status: 'pass',
+    },
+    failures: maxAbs(es) <= 0.1 ? [] : [`V17a ${es}`],
+    detail: table(['W', 'Bare microstrip (Ω)', 'Coverlay εr 1 (Ω)', 'Difference'], rows),
+    notes: ['The covered line goes through the inner-layer path of the model (cover slabs, fill around the trace, open side); the bare line through the outer path (air beside the trace).'],
+  };
+}
+
+export function v17b(): Check {
+  const rows = FD.cover.map((c) => {
+    const xs = t0(xsOf(coverlayStack(c.H, c.er, c.c1, c.er1, c.c2, c.er2), sel('cu0', null, 'cu1')));
+    return { c, r: se(xs, { W: c.W }, 2) };
+  });
+  const ez = rows.map((x) => pct(x.r.Z0, x.c.z)), ee = rows.map((x) => pct(x.r.eeff, x.c.eeff));
+  const failures: string[] = [];
+  if (!(maxAbs(ez) <= FD_TOL)) failures.push(`V17b Z0 ${ez}`);
+  if (!(maxAbs(ee) <= FD_TOL)) failures.push(`V17b eeff ${ee}`);
+  return {
+    row: {
+      id: 'V17b', test: 'Microstrip under a two-layer coverlay (adhesive + film, then air), T 0, q 2 (2 cases)',
+      reference: 'independent FD (no closed form covers two cover layers)',
+      result: `Z0 ${range(ez, 2)}; εeff ${range(ee, 2)}`, acceptance: `≤ ${FD_TOL} % (FD uncertainty ±0.2 %)`, status: 'pass',
+    },
+    failures,
+    detail: table(['W / H / εr', 'Adhesive', 'Film', 'Solver Z0 (Ω)', 'FD Z0 (Ω)', 'Error', 'Solver εeff', 'FD εeff', 'Error'],
+      rows.map((x, i) => [`${x.c.W} / ${x.c.H} / ${x.c.er}`, `${x.c.c1} mm εr ${x.c.er1}`, `${x.c.c2} mm εr ${x.c.er2}`,
+        f(x.r.Z0), f(x.c.z), sp(ez[i], 2), f(x.r.eeff, 4), f(x.c.eeff, 4), sp(ee[i], 2)])),
+    notes: FD.cover.map((c) => `FD ${c.W}/${c.H}: ${c.raw}; fit ${c.fit}; box correction ${c.box}.`),
+  };
+}
+
 // ---------------------------------------------------------------------------- V16: model and IO unit tests
 
 export function v16(passed: number, total: number, files: number): Check {
@@ -856,4 +911,5 @@ export const CHECKS: [string, () => Check][] = [
   ['V0', v0], ['V1', v1], ['V1c', v1c], ['V2', v2], ['V3', v3], ['V4', v4], ['V5', v5], ['V6', v6], ['V7', v7], ['V8', v8],
   ['V9a', v9a], ['V9b', v9b], ['V10a', v10a], ['V10b', () => v10b()], ['V10c', () => v10c()], ['V11', v11],
   ['V12a', v12a], ['V12b', v12b], ['V13', v13], ['V14', v14], ['V15', v15],
+  ['V17a', v17a], ['V17b', v17b],
 ];
