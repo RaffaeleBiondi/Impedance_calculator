@@ -39,7 +39,7 @@ Zero-thickness reference geometries (V3–V6, V9–V12): stripline, microstrip a
 | V17b | Microstrip under a two-layer coverlay (adhesive + film, then air), T 0, q 2 (2 cases) | independent FD (no closed form covers two cover layers) | Z0 +0.00 % … +0.03 %; εeff −0.07 % … −0.03 % | ≤ 0.5 % (FD uncertainty ±0.2 %) | pass |
 | V18a | Stripline conductor loss at 1 GHz: homogeneous εr 4, b 0.4, T 0.035, W 0.1 / 0.2 / 0.4, smooth copper, q 2 | Pozar, Microwave Engineering, stripline α_c from Wheeler's incremental inductance rule (formula not confirmed against the book; no accuracy stated) | total loss −0.71 % … +5.36 %; skin-effect term alone −0.94 % … +4.80 % | pass within ±5 %; otherwise deviation recorded (band ≤ 10 %) with the solver's ΔL backed by the FD of V18b | **deviation recorded** |
 | V18b | Conductor loss, recession path: ΔL of a thick-strip stripline and a bare microstrip, walls receded by 0.005 mm, q 2 (2 cases) | independent FD (thick rectangular strip; same box for both solves) | ΔL −0.02 % … +0.06 % | ≤ 1 % on ΔL (FD uncertainty ±0.2 %) | pass |
-| V16 | Model and IO: stackup validation, reference defaults, orientation, slabs, etch, units, JSON, URL hash, KiCad import, CSV | — (unit tests, tests/model and tests/io) | 123 / 123 tests pass (9 files) | unit tests | pass |
+| V16 | Model and IO: stackup validation, reference defaults, orientation, slabs, etch, units, JSON, URL hash, KiCad import, CSV | — (unit tests, tests/model and tests/io) | 142 / 142 tests pass (10 files) | unit tests | pass |
 
 ## Details
 
@@ -167,7 +167,7 @@ Reference: self. Acceptance: ≤ 0.3 %; masked case ~0.01 %. Status: pass.
 | outer diff 0.15/0.2 | 104.858 | 104.855 | +0.003 % | −0.045 % |
 | outer diff 0.3/0.18 | 73.502 | 73.495 | +0.009 % | −0.046 % |
 | embedded microstrip (In2, ref In1) | 65.113 | 65.109 | +0.007 % | — |
-| embedded, open base (In2, ref In3) | 57.777 | 57.770 | +0.012 % | — |
+| embedded, open base (In2, ref In3) | 57.267 | 57.263 | +0.007 % | — |
 | skip-layer stripline (In5, In3/In6) | 58.645 | 58.639 | +0.010 % | — |
 | CPW no ground (F.Cu) | 71.152 | 71.145 | +0.009 % | — |
 | CPWG stripline (In5) | 48.285 | 48.279 | +0.012 % | — |

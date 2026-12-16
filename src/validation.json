@@ -203,7 +203,7 @@
     "id": "V16",
     "test": "Model and IO: stackup validation, reference defaults, orientation, slabs, etch, units, JSON, URL hash, KiCad import, CSV",
     "reference": "— (unit tests, tests/model and tests/io)",
-    "result": "123 / 123 tests pass (9 files)",
+    "result": "142 / 142 tests pass (10 files)",
     "acceptance": "unit tests",
     "status": "pass"
   }
