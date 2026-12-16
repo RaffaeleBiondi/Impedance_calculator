@@ -938,7 +938,8 @@ export function v18b(): Check {
     notes: [
       'This checks the solver\'s computation of ΔL (the receded geometry from recede(), its air capacitance on the base grid mapped key to key, Richardson from q and 2q) against an independent solve of the same receded geometry. It does not check Wheeler\'s rule itself (smooth copper, skin depth small against T and the corner radii); V18a compares the result with a closed form. The recession here is 0.005 mm, larger than δ/2 at 1 GHz (1.04 µm), so that the FD grids (d 0.005 / 0.0025 / 0.00125 mm) resolve it. H is the plane spacing (stripline, trace centred) or the substrate (microstrip).',
       ...FD.recession.map((c) => `FD ${c.kind}: ${c.raw}; fit ${c.fit}; box correction ${c.box}.`),
-      'The solver\'s own far boundary on the microstrip: at dom 2 its ΔL is 0.07 % lower than at dom 1 (q 2), inside the FD uncertainty.',
+      'FD uncertainty ±0.2 % (estimate): the finest grid sits 0.13–0.21 % from the extrapolated ΔL, extrapolating the two C_air or ΔL itself agree within 0.003 %, and the microstrip box tail beyond 12×8 is about 0.03 %. The solver\'s own far boundary on the microstrip: at dom 2 its ΔL is 0.07 % lower than at dom 1 (q 2).',
+      'The FD cases (b 0.2, T 0.03, 5 µm recession) are not V18a\'s geometry (b 0.4, T 0.035, δ/2 = 1.04 µm): they back the recession computation, not V18a\'s numbers directly.',
     ],
   };
 }

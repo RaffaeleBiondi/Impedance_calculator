@@ -380,7 +380,9 @@ FD stripline: C_air/ε0 base / receded at d 0.005 / 0.0025 / 0.00125: 4.92324331
 
 FD microstrip: box 3×2, C_air/ε0 base / receded at d 0.005 / 0.0025 / 0.00125: 4.66547436 / 4.65668045 / 4.65317877 and 4.21820516 / 4.2091324 / 4.20550755 (ΔL 28.560 / 28.693 / 28.748 nH/m, extrapolated 28.784); ΔL at d 0.005 in box 6×4 / 12×8: 28.674 / 28.703, at d 0.0025 in box 6×4: 28.808; fit three grids, observed order 1.33 / 1.32 on each C_air; ΔL from the extrapolated C_air; box correction +0.54 % on ΔL (box 3×2 → 6×4 → 12×8: +0.40 % then +0.10 %, geometric tail to an unbounded box; +0.40 % at d 0.0025 too).
 
-The solver's own far boundary on the microstrip: at dom 2 its ΔL is 0.07 % lower than at dom 1 (q 2), inside the FD uncertainty.
+FD uncertainty ±0.2 % (estimate): the finest grid sits 0.13–0.21 % from the extrapolated ΔL, extrapolating the two C_air or ΔL itself agree within 0.003 %, and the microstrip box tail beyond 12×8 is about 0.03 %. The solver's own far boundary on the microstrip: at dom 2 its ΔL is 0.07 % lower than at dom 1 (q 2).
+
+The FD cases (b 0.2, T 0.03, 5 µm recession) are not V18a's geometry (b 0.4, T 0.035, δ/2 = 1.04 µm): they back the recession computation, not V18a's numbers directly.
 
 ### V16: Model and IO: stackup validation, reference defaults, orientation, slabs, etch, units, JSON, URL hash, KiCad import, CSV
 

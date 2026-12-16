@@ -1,6 +1,6 @@
 # Case runner for the FD second reference pinned in tests/helpers/validation.ts (FD).
 # Usage: python cases.py <case> <n> <params...> [box]
-#   grid step d = 0.02 / n mm (n 2, 4, 8 -> d 0.01, 0.005, 0.0025); box = grounded box width in mm (default 3)
+#   grid step d = 0.02 / n mm (n 2, 4, 8, 16 -> d 0.01, 0.005, 0.0025, 0.00125); box = grounded box width in mm (default 3)
 #   off  <n> W H1 H2 er          offset stripline (planes at y = 0 and y = H1 + H2)
 #   emb  <n> W H Hc er [box]     embedded microstrip (box width x 2/3 height)
 #   cpwf <n> W G h er [box]      CPW, no backside metal (square box)

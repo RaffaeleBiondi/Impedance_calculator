@@ -1,10 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
 
 // Count the conductor-loss evaluations, to check that synthesis pays for it once (the final result), not per search point.
+// `failCond` makes it throw, to check that a conductor-loss failure never fails the analysis.
 let calls = 0;
+let failCond = false;
 vi.mock('../../src/solver/conductor', async (orig) => {
   const m = await orig<typeof import('../../src/solver/conductor')>();
-  return { ...m, conductorLoss: (...a: Parameters<typeof m.conductorLoss>) => { calls++; return m.conductorLoss(...a); } };
+  return {
+    ...m,
+    conductorLoss: (...a: Parameters<typeof m.conductorLoss>) => {
+      calls++;
+      if (failCond) throw new Error('forced conductor-loss failure');
+      return m.conductorLoss(...a);
+    },
+  };
 });
 import type { CrossSection } from '../../src/model/crossSection';
 import { conductorLoss, recede, rdcPerM, recessionDeltaL, RHO_CU, skinDepthM } from '../../src/solver/conductor';
@@ -145,6 +154,20 @@ describe('conductor loss: engine and synthesis', () => {
     const f0 = analyze(req({ conductor: true, freqGHz: 0 })), fu = analyze(req({ conductor: true, freqGHz: undefined }));
     expect(f0.ok && !('cond' in f0)).toBe(true);
     expect(fu.ok && !('cond' in fu)).toBe(true);
+  });
+
+  it('a conductor-loss failure omits cond and leaves the analysis unchanged', () => {
+    const off = analyze(req());
+    failCond = true;
+    try {
+      const on = analyze(req({ conductor: true }));
+      if (!off.ok || !on.ok || off.kind !== 'se' || on.kind !== 'se') throw new Error('analyze failed');
+      expect('cond' in on).toBe(false);
+      expect(on.r.Z0).toBe(off.r.Z0);
+      expect(on.lossDbPerM).toBe(off.lossDbPerM);
+    } finally {
+      failCond = false;
+    }
   });
 
   it('pair: cond in the odd mode, per trace (α = R / 2·Zodd)', () => {
