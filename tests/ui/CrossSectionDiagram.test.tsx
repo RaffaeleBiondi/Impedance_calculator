@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { CrossSectionDiagram } from '../../src/ui/CrossSectionDiagram';
+import { CrossSectionDiagram, flexInfo } from '../../src/ui/CrossSectionDiagram';
+import { reducer } from '../../src/state/reducer';
+import { defaultAppState } from '../../src/state/types';
+import type { DielectricLayer, Stackup } from '../../src/model/stackup';
 import { buildCrossSection } from '../../src/model/crossSection';
 import { exampleStackup } from '../../src/model/example';
 
@@ -52,3 +55,49 @@ describe('CrossSectionDiagram', () => {
     expect(h).toBeLessThan(400);
   });
 });
+
+describe('CrossSectionDiagram, flex coverlay', () => {
+  const withCoverlay = (glueT?: number): Stackup => {
+    const s = reducer(defaultAppState(), { type: 'addCoverlay', side: 'top' }).state.stackup;
+    if (glueT === undefined) return s;
+    return { ...s, layers: s.layers.map((l, i) => (i === 1 ? { ...(l as DielectricLayer), t: glueT } : l)) };
+  };
+  const xsFor = (s: Stackup) => {
+    const r = buildCrossSection(s, { layerId: 'cu0', refAbove: null, refBelow: 'cu1' });
+    if (!r.ok) throw new Error(r.error);
+    return r.xs;
+  };
+
+  it('flexInfo names the film, the adhesive, and the adhesive as the trace-row fill', () => {
+    const s = withCoverlay();
+    const f = flexInfo(s, 'cu0', false);
+    expect([...f.film]).toEqual(['Coverlay PI film']);
+    expect([...f.glue]).toEqual(['Coverlay adhesive']);
+    expect(f.fill).toEqual({ kind: 'glue', name: 'Coverlay adhesive' });
+    expect(flexInfo(exampleStackup(), 'cu5', false)).toEqual({ film: new Set(), glue: new Set(), fill: null });
+  });
+
+  it('draws the coverlay film band and the adhesive around the trace (thin adhesive: no band over it)', () => {
+    const s = withCoverlay();
+    const { container } = render(<CrossSectionDiagram xs={xsFor(s)} line={{ W: 0.135 }} names={{ above: null, below: 'In1.Cu' }} unit="mm" stackup={s} layerId="cu0" />);
+    expect(screen.getByText('Embedded microstrip')).toBeInTheDocument();
+    expect(container.querySelector('g.xs-film')!.textContent).toMatch(/Coverlay PI film · 0\.013 mm · εr 3\.3/);
+    expect(container.querySelectorAll('g.xs-glue')).toHaveLength(1);
+    expect(screen.getByText(/T 0\.035 mm · in Coverlay adhesive/)).toBeInTheDocument();
+  });
+
+  it('a thicker adhesive also gets its own band over the trace', () => {
+    const s = withCoverlay(0.05);
+    const { container } = render(<CrossSectionDiagram xs={xsFor(s)} line={{ W: 0.135 }} names={{ above: null, below: 'In1.Cu' }} unit="mm" stackup={s} layerId="cu0" />);
+    const glue = [...container.querySelectorAll('g.xs-glue')].map((g) => g.textContent);
+    expect(glue).toHaveLength(2);
+    expect(glue.some((t) => /Coverlay adhesive · 0\.015 mm · εr 3\.5/.test(t ?? ''))).toBe(true);
+  });
+
+  it('without the stackup prop the bands are plain dielectric (unchanged drawing)', () => {
+    const s = withCoverlay();
+    const { container } = render(<CrossSectionDiagram xs={xsFor(s)} line={{ W: 0.135 }} names={{ above: null, below: 'In1.Cu' }} unit="mm" />);
+    expect(container.querySelector('g.xs-film, g.xs-glue')).toBeNull();
+  });
+});
+
