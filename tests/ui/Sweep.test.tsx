@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import { StoreProvider, useStore, type StoreAction } from '../../src/state/store';
 import { defaultAppState } from '../../src/state/types';
 import { Sweep } from '../../src/ui/Sweep';
@@ -74,11 +74,12 @@ describe('Sweep invalidation', () => {
 
   it('a gap sweep goes back to W, re-based on W, when the line becomes single-ended', () => {
     mount('diff');
-    const p = screen.getByLabelText('Sweep parameter') as HTMLSelectElement;
-    fireEvent.change(p, { target: { value: 'S' } });
-    expect(p.value).toBe('S');
+    const btn = (name: 'W' | 'Gap') => within(screen.getByRole('group', { name: 'Sweep parameter' })).getByRole('button', { name });
+    fireEvent.click(btn('Gap'));
+    expect(btn('Gap')).toHaveAttribute('aria-pressed', 'true');
     act(() => dispatch({ type: 'setCalc', patch: { type: 'se' } }));
-    expect((screen.getByLabelText('Sweep parameter') as HTMLSelectElement).value).toBe('W');
+    expect(btn('W')).toHaveAttribute('aria-pressed', 'true');
+    expect(btn('Gap')).toBeDisabled();
     const W = defaultAppState().calc.W;
     expect(Number((screen.getByLabelText('Sweep from') as HTMLInputElement).value)).toBeCloseTo(W * 0.5, 6);
     expect(Number((screen.getByLabelText('Sweep to') as HTMLInputElement).value)).toBeCloseTo(W * 2, 6);
