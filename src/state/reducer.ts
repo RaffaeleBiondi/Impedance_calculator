@@ -3,6 +3,8 @@ import { defaultAppState } from './types';
 import type { CopperLayer, DielectricLayer, EtchRule, Mask, Stackup } from '../model/stackup';
 import { coppers, defaultRefs } from '../model/stackup';
 import type { Unit } from '../model/units';
+import type { ExampleId } from '../model/example';
+import { flexExampleStackup } from '../model/example';
 
 type Layer = CopperLayer | DielectricLayer;
 
@@ -24,7 +26,8 @@ export type Action =
   | { type: 'setRefs'; above: string | null; below: string | null }
   | { type: 'setClasses'; classes: ImpClass[] }
   | { type: 'setTableLayers'; ids: string[] }
-  | { type: 'resetExample' };
+  /** Load a built-in example. The default one (no id, or 'fr4-10l') restores the page's whole start state. */
+  | { type: 'resetExample'; id?: ExampleId };
 
 export interface Result { state: AppState; notice?: string }
 
@@ -248,7 +251,12 @@ export function reducer(state: AppState, a: Action): Result {
     case 'setTableLayers':
       return { state: { ...state, tableLayers: a.ids } };
 
-    case 'resetExample':
+    case 'resetExample': {
+      if (a.id === 'fpc-4l') {
+        const r = reducer(state, { type: 'replaceStackup', stackup: flexExampleStackup() });
+        return { state: r.state, notice: r.notice?.replace('Stackup replaced', 'Flex example loaded') };
+      }
       return { state: { ...defaultAppState(), unit: state.unit }, notice: 'Reset to the example stackup.' };
+    }
   }
 }

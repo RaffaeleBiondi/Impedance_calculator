@@ -108,6 +108,15 @@ describe('reducer', () => {
     expect(x.state.calc.layerId).toBe('cu5');
     expect(x.notice).toBeTruthy();
   });
+
+  it('resetExample fpc-4l loads the PCBWay P11 flex on L2 with its default references', () => {
+    const x = reducer(base(), { type: 'resetExample', id: 'fpc-4l' });
+    expect(x.state.stackup.name).toBe('PCBWay FPC 4L P11 (299 µm)');
+    expect(x.state.calc.layerId).toBe('L2');
+    expect([x.state.calc.refAbove, x.state.calc.refBelow]).toEqual(['L1', 'L3']);
+    expect(x.state.tableLayers).toEqual(['L2', 'L4']);
+    expect(x.notice).toMatch(/^Flex example loaded; calculating on L2/);
+  });
 });
 
 describe('renameStackup', () => {
