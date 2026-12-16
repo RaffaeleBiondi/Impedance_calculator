@@ -9,6 +9,8 @@ import { KEYS, storage } from '../io/storage';
 import { LenInput } from './LenInput';
 import { NumInput } from './NumInput';
 import { MaterialPicker } from './MaterialPicker';
+import { StackVisual } from './StackVisual';
+import { IconDownload, IconPlus, IconReset, IconSave, IconShare, IconUpload } from './icons';
 
 type Saved = Record<string, Stackup>;
 const readSaved = (): Saved => {
@@ -67,9 +69,8 @@ export function StackupEditor({ onImportKicad }: { onImportKicad?: () => void } 
   const L = stackup.layers;
   return (
     <section className="panel editor" aria-label="Stackup editor">
-      <h2>Stackup</h2>
-
-      <div className="row">
+      <div className="phead">
+        <h2>Stackup</h2>
         <label className="grow">Name
           <input value={stackup.name} onChange={(e) => dispatch({ type: 'renameStackup', name: e.target.value })} />
         </label>
@@ -80,94 +81,111 @@ export function StackupEditor({ onImportKicad }: { onImportKicad?: () => void } 
         </label>
       </div>
 
-      <div className="tablewrap">
-        <table className="layers">
-          <thead>
-            <tr><th>Layer</th><th>Role / type</th><th>Thickness ({unit === 'um' ? 'µm' : unit})</th><th>Material</th><th>&epsilon;r</th><th>tan&delta;</th><th title="Flex adhesive / bonding sheet: thickness is nominal and the signal copper sinks into it">Embeds Cu</th><th /></tr>
-          </thead>
-          <tbody>
-            {L.map((l, i) => (
-              <tr key={l.id} className={l.kind === 'copper' ? `cu${calc.layerId === l.id ? ' sel' : ''}` : 'di'}>
-                {l.kind === 'copper'
-                  ? <CopperRow l={l} unit={unit} selected={calc.layerId === l.id} />
-                  : <DielectricRow l={l} unit={unit} />}
-                <td className="act"><span className="acts">
-                  <button type="button" className="icon" title="Move up" aria-label={`Move ${l.id} up`} disabled={i === 0} onClick={() => dispatch({ type: 'moveLayer', id: l.id, dir: 'up' })}>&uarr;</button>
-                  <button type="button" className="icon" title="Move down" aria-label={`Move ${l.id} down`} disabled={i === L.length - 1} onClick={() => dispatch({ type: 'moveLayer', id: l.id, dir: 'down' })}>&darr;</button>
-                  <button type="button" className="icon" title="Insert copper after" aria-label={`Insert copper after ${l.id}`} onClick={() => dispatch({ type: 'addLayer', after: l.id, kind: 'copper' })}>+Cu</button>
-                  <button type="button" className="icon" title="Insert dielectric after" aria-label={`Insert dielectric after ${l.id}`} onClick={() => dispatch({ type: 'addLayer', after: l.id, kind: 'dielectric' })}>+Di</button>
-                  <button type="button" className="icon danger" title="Remove" aria-label={`Remove ${l.id}`} onClick={() => dispatch({ type: 'removeLayer', id: l.id })}>&times;</button>
-                </span></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div className="row wrap">
-        <button type="button" onClick={() => dispatch({ type: 'addCoverlay', side: 'top' })}>+ Top coverlay</button>
-        <button type="button" onClick={() => dispatch({ type: 'addCoverlay', side: 'bottom' })}>+ Bottom coverlay</button>
-      </div>
-      <p className="hint">Click a copper layer to calculate on it. Flex: coverlay (PI or PET film + adhesive) goes outside the outer copper; tick &ldquo;Embeds Cu&rdquo; on adhesives and bonding sheets whose thickness is nominal.</p>
+      <div className="stackgrid">
+        <StackVisual stackup={stackup} unit={unit} selected={calc.layerId}
+          refs={{ above: calc.refAbove, below: calc.refBelow }}
+          onSelect={(id) => dispatch({ type: 'selectLayer', id })} />
+        <div className="stacktable">
+          <div className="tablewrap">
+            <table className="layers">
+              <thead>
+                <tr><th>Layer</th><th>Role / type</th><th>Thickness ({unit === 'um' ? 'µm' : unit})</th><th>Material</th><th>&epsilon;r</th><th>tan&delta;</th><th title="Flex adhesive / bonding sheet: thickness is nominal and the signal copper sinks into it">Embeds Cu</th><th /></tr>
+              </thead>
+              <tbody>
+                {L.map((l, i) => (
+                  <tr key={l.id} className={l.kind === 'copper' ? `cu${calc.layerId === l.id ? ' sel' : ''}` : `di${l.embeds ? ' glue' : ''}`}>
+                    {l.kind === 'copper'
+                      ? <CopperRow l={l} unit={unit} selected={calc.layerId === l.id} />
+                      : <DielectricRow l={l} unit={unit} />}
+                    <td className="act"><span className="acts">
+                      <button type="button" className="icon" title="Move up" aria-label={`Move ${l.id} up`} disabled={i === 0} onClick={() => dispatch({ type: 'moveLayer', id: l.id, dir: 'up' })}>&uarr;</button>
+                      <button type="button" className="icon" title="Move down" aria-label={`Move ${l.id} down`} disabled={i === L.length - 1} onClick={() => dispatch({ type: 'moveLayer', id: l.id, dir: 'down' })}>&darr;</button>
+                      <button type="button" className="icon" title="Insert copper after" aria-label={`Insert copper after ${l.id}`} onClick={() => dispatch({ type: 'addLayer', after: l.id, kind: 'copper' })}>+Cu</button>
+                      <button type="button" className="icon" title="Insert dielectric after" aria-label={`Insert dielectric after ${l.id}`} onClick={() => dispatch({ type: 'addLayer', after: l.id, kind: 'dielectric' })}>+Di</button>
+                      <button type="button" className="icon danger" title="Remove" aria-label={`Remove ${l.id}`} onClick={() => dispatch({ type: 'removeLayer', id: l.id })}>&times;</button>
+                    </span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="row wrap flexrow">
+            <button type="button" className="ghost" onClick={() => dispatch({ type: 'addCoverlay', side: 'top' })}><IconPlus />Top coverlay</button>
+            <button type="button" className="ghost" onClick={() => dispatch({ type: 'addCoverlay', side: 'bottom' })}><IconPlus />Bottom coverlay</button>
+            <details className="more">
+              <summary>Flex?</summary>
+              <p className="hint">Coverlay (PI or PET film + adhesive) sits outside the outer copper. Tick &ldquo;Embeds Cu&rdquo; on adhesives and bonding sheets whose thickness is nominal. Click a copper bar or &ldquo;select&rdquo; to calculate on that layer.</p>
+            </details>
+          </div>
 
-      {errors.length > 0 && (
-        <ul className="issues" role="alert">
-          {errors.map((e, i) => <li key={i}>{e.msg}{e.layerId ? ` (${e.layerId})` : ''}</li>)}
-        </ul>
-      )}
+          {errors.length > 0 && (
+            <ul className="issues" role="alert">
+              {errors.map((e, i) => <li key={i}>{e.msg}{e.layerId ? ` (${e.layerId})` : ''}</li>)}
+            </ul>
+          )}
+        </div>
+      </div>
 
-      <h3>Solder mask</h3>
-      <div className="maskgrid">
-        {(['top', 'bottom'] as const).map((side) => {
-          const m = side === 'top' ? stackup.maskTop : stackup.maskBottom;
-          return (
-            <fieldset key={side}>
-              <legend>{side === 'top' ? 'Top' : 'Bottom'}</legend>
-              <label>Thickness <LenInput valueMm={m.t} unit={unit} aria-label={`Mask ${side} thickness`} onChangeMm={(t) => dispatch({ type: 'setMask', side, patch: { t } })} /></label>
-              <label>&epsilon;r <NumInput value={m.er} aria-label={`Mask ${side} er`} onChange={(er) => dispatch({ type: 'setMask', side, patch: { er } })} /></label>
-              <label>tan&delta; <NumInput value={m.tand} aria-label={`Mask ${side} tand`} onChange={(tand) => dispatch({ type: 'setMask', side, patch: { tand } })} /></label>
-            </fieldset>
-          );
-        })}
-      </div>
-      <p className="hint">0 = no mask.</p>
+      <div className="subcards">
+        <div className="subcard">
+          <h3>Solder mask <span className="hint">0 = none</span></h3>
+          <div className="maskgrid">
+            {(['top', 'bottom'] as const).map((side) => {
+              const m = side === 'top' ? stackup.maskTop : stackup.maskBottom;
+              return (
+                <fieldset key={side}>
+                  <legend>{side === 'top' ? 'Top' : 'Bottom'}</legend>
+                  <label>Thickness <LenInput valueMm={m.t} unit={unit} aria-label={`Mask ${side} thickness`} onChangeMm={(t) => dispatch({ type: 'setMask', side, patch: { t } })} /></label>
+                  <label>&epsilon;r <NumInput value={m.er} aria-label={`Mask ${side} er`} onChange={(er) => dispatch({ type: 'setMask', side, patch: { er } })} /></label>
+                  <label>tan&delta; <NumInput value={m.tand} aria-label={`Mask ${side} tand`} onChange={(tand) => dispatch({ type: 'setMask', side, patch: { tand } })} /></label>
+                </fieldset>
+              );
+            })}
+          </div>
+        </div>
 
-      <h3>Etch</h3>
-      <div className="row">
-        <label>Profile
-          <select value={stackup.etch.mode} onChange={(e) => dispatch({ type: 'setEtch', patch: { mode: e.target.value as 'rect' | 'trap' } })}>
-            <option value="rect">Rectangular</option><option value="trap">Trapezoidal</option>
-          </select>
-        </label>
-        <RuleEditor rule={stackup.etch.rule} onChange={(rule) => dispatch({ type: 'setEtch', patch: { rule } })} label="Etch rule" />
-      </div>
-      <details className="more">
-        <summary>More</summary>
-        <p className="hint">
-          Placeholder rule of thumb &mdash; use your fab&rsquo;s value. Fraction: top width = W &minus; value&middot;T.
-          Factor: top width = W &minus; 2T/EF. Per-layer overrides are set in the layer rows.
-        </p>
-      </details>
+        <div className="subcard">
+          <h3>Etch</h3>
+          <div className="row wrap">
+            <label>Profile
+              <select value={stackup.etch.mode} onChange={(e) => dispatch({ type: 'setEtch', patch: { mode: e.target.value as 'rect' | 'trap' } })}>
+                <option value="rect">Rectangular</option><option value="trap">Trapezoidal</option>
+              </select>
+            </label>
+            <RuleEditor rule={stackup.etch.rule} onChange={(rule) => dispatch({ type: 'setEtch', patch: { rule } })} label="Etch rule" />
+          </div>
+          <details className="more">
+            <summary>More</summary>
+            <p className="hint">
+              Placeholder rule of thumb &mdash; use your fab&rsquo;s value. Fraction: top width = W &minus; value&middot;T.
+              Factor: top width = W &minus; 2T/EF. Per-layer overrides are set in the layer rows.
+            </p>
+          </details>
+        </div>
 
-      <h3>Files and sharing</h3>
-      <div className="row wrap">
-        <button type="button" onClick={save}>Save</button>
-        <select value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Saved stackups">
-          <option value="">Saved stackups&hellip;</option>
-          {Object.keys(saved).map((n) => <option key={n} value={n}>{n}</option>)}
-        </select>
-        <button type="button" onClick={load} disabled={!pick}>Load</button>
-        <button type="button" onClick={del} disabled={!pick}>Delete</button>
+        <div className="subcard">
+          <h3>Files and sharing</h3>
+          <div className="row wrap">
+            <button type="button" onClick={save}><IconSave />Save</button>
+            <select value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Saved stackups">
+              <option value="">Saved stackups&hellip;</option>
+              {Object.keys(saved).map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+            <button type="button" onClick={load} disabled={!pick}>Load</button>
+            <button type="button" onClick={del} disabled={!pick}>Delete</button>
+          </div>
+          <div className="row wrap">
+            <button type="button" onClick={() => file.current?.click()}><IconUpload />Import JSON</button>
+            <input ref={file} type="file" accept="application/json,.json" hidden
+              onChange={(e) => { const f = e.target.files?.[0]; if (f) void importJson(f); e.target.value = ''; }} />
+            {onImportKicad && <button type="button" onClick={onImportKicad}><IconUpload />Import KiCad&hellip;</button>}
+            <button type="button" onClick={exportJson}><IconDownload />Export JSON</button>
+            <button type="button" onClick={() => void share()}><IconShare />Share link</button>
+            <button type="button" onClick={() => { if (window.confirm('Replace the current stackup with the example?')) dispatch({ type: 'resetExample' }); }}><IconReset />Reset to example</button>
+          </div>
+          {msg && <p className="hint" role="status">{msg}</p>}
+        </div>
       </div>
-      <div className="row wrap">
-        <button type="button" onClick={() => file.current?.click()}>Import JSON</button>
-        <input ref={file} type="file" accept="application/json,.json" hidden
-          onChange={(e) => { const f = e.target.files?.[0]; if (f) void importJson(f); e.target.value = ''; }} />
-        {onImportKicad && <button type="button" onClick={onImportKicad}>Import KiCad&hellip;</button>}
-        <button type="button" onClick={exportJson}>Export JSON</button>
-        <button type="button" onClick={() => void share()}>Share link</button>
-        <button type="button" onClick={() => { if (window.confirm('Replace the current stackup with the example?')) dispatch({ type: 'resetExample' }); }}>Reset to example</button>
-      </div>
-      {msg && <p className="hint" role="status">{msg}</p>}
     </section>
   );
 }
